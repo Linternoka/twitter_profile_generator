@@ -7,296 +7,341 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<div class="wrap">
+<div class="app">
 
-  <header class="masthead">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
-        <rect x="8" y="9" width="32" height="29" rx="6"/>
-        <circle cx="24" cy="20.5" r="5.5"/>
-        <path d="M13.5 33.5c2.1-4.2 6.2-6.2 10.5-6.2s8.4 2 10.5 6.2"/>
-        <path d="M35.5 4.5l1.4 2.8 2.8 1.4-2.8 1.4-1.4 2.8-1.4-2.8-2.8-1.4 2.8-1.4z"/>
-        <circle class="dot" cx="38.5" cy="12.5" r="1.1"/>
-      </svg>
-      <div>
-        <h1>推特用户画像生成器</h1>
-        <p class="sub">抓取推文 → 清洗统计 → LLM 画像 · 数据被整理成可读的证据</p>
+  <header class="titlebar">
+    <div class="app-id">
+      <span class="app-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="12" cy="10.5" r="2.6"/><path d="M7.6 17c1-2 2.6-3 4.4-3s3.4 1 4.4 3"/></svg>
+      </span>
+      <div class="app-name">
+        <strong>推特用户画像生成器</strong>
+        <span>本地运行，抓取、清洗、画像都在本机</span>
       </div>
     </div>
-    <div class="status-line">
+    <div class="titlebar-status">
       <span id="status_badge" class="badge idle">未运行</span>
       <span id="stage_txt" class="stage"></span>
-      <button id="btn_theme" class="btn-ghost" onclick="toggleTheme()" title="切换亮/暗主题"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>主题</button>
-      <button id="btn_docs" class="btn-ghost" style="margin-left:auto" onclick="openDocs()"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M16 4v3h3M8 12h8M8 16h6"/></svg>工作原理</button>
+      <button id="btn_docs" class="btn btn-quiet" onclick="openDocs()">工作原理</button>
     </div>
   </header>
 
-  <section>
-    <h2 class="sec-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h5M13 12h7M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="11" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>配置</h2>
-    <div class="grp">抓取设置</div>
-    <div class="grid">
-    <div>
-      <label>提取模式</label>
-      <select id="mode">
-        <option value="user">用户（归档某用户的全部推文）</option>
-        <option value="keyword">关键词 / 标签 · 搜索抓取</option>
-      </select>
-      <label>画像预设</label>
-      <select id="preset">
-        <option value="acg">ACG 从业者（剧本家/画师/声优/官方号）</option>
-        <option value="general">通用个人用户</option>
-        <option value="brand">品牌 / 企业 / 官方账号</option>
-        <option value="creator">内容创作者（VTuber/主播/博主）</option>
-        <option value="expert">专家 / 学者 / 意见领袖</option>
-      </select>
-      <div class="hint" id="preset_hint">ACG 预设侧重：身份定位、作品与创作产出、创作风格、职业活动与业界关系等。</div>
-      <label>目标对象</label>
-      <input id="target" placeholder="用户模式填用户名（如 Zn_Cien）；关键词模式填词/标签">
-      <div class="grid">
-        <div><label>起始日期（留空 = 自动）</label><input id="start_date" type="date"></div>
-        <div><label>结束日期（含当天）</label><input id="end_date" type="date"></div>
+  <div class="workspace">
+    <nav class="sidebar" aria-label="页面导航">
+      <div class="nav-group">
+        <a class="nav-item active" href="#sec_config" data-target="sec_config">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h5M13 12h7M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="11" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>
+          配置
+        </a>
+        <a class="nav-item" href="#sec_progress" data-target="sec_progress">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l2.2-6 3.6 11 2.2-5H21"/></svg>
+          进度
+        </a>
+        <a class="nav-item" href="#sec_stats" data-target="sec_stats">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>
+          统计
+        </a>
+        <a class="nav-item" href="#sec_profile" data-target="sec_profile">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="2.7"/><path d="M7 17.4c1-1.9 2.7-2.9 5-2.9s4 1 5 2.9"/></svg>
+          画像
+        </a>
+        <a class="nav-item" href="#sec_log" data-target="sec_log">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l2.6 2.2L7 13.4M12 13.5h5"/></svg>
+          日志
+        </a>
       </div>
-      <div class="quickdates" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        <button class="chip" onclick="quickDate('1y')">近1年</button>
-        <button class="chip" onclick="quickDate('3y')">近3年</button>
-        <button class="chip" onclick="quickDate('5y')">近5年</button>
-        <button class="chip" onclick="quickDate('all')">全部</button>
-        <button class="chip" onclick="quickDate('custom')">自定义</button>
+      <div class="sidebar-foot">
+        <div class="foot-label">数据目录</div>
+        <div class="foot-path" id="sidebar_data_dir">—</div>
+        <button class="btn btn-quiet" onclick="openDataDir('data')">打开目录</button>
       </div>
-      <label class="check"><input type="checkbox" id="force_recent"> 强制重抓最近推文与空月份（Pass A/C）</label>
-      <div class="hint" id="date_hint">起始日期留空自动选取：用户模式 = 账号创建月起（不早于 2010-01），关键词模式 = 2010-01-01；结束日期默认今天。也可手动指定精确范围。</div>
-      <div id="recent_row" style="display:none;margin-top:12px"></div>
-    </div>
-    <div>
-      <label>Cookies · 每行一个小号</label>
-      <textarea id="cookies" rows="6" placeholder="直接填两个值：token值 ct0值&#10;或完整格式：auth_token=xxx; ct0=yyy&#10;多账号：每行一个，可加 |proxy=http://127.0.0.1:7898"></textarea>
-      <div class="hint" id="cookie_count"></div>
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px">
-        <button id="btn_ratelimit" class="btn-ghost" onclick="checkRateLimit()"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="ratelimit_txt">检测限流状态</span></button>
-        <button id="btn_check_cookies" class="btn-ghost" onclick="checkAllCookies()" title="逐个账号检查 Cookie 是否有效"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"/><path d="M9 9h6M9 13h6"/></svg>检查全部 Cookie</button>
-        <span id="cookie_check_result" class="hint" style="margin-top:0"></span>
-        <span id="ratelimit_result" class="hint" style="margin-top:0"></span>
-      </div>
-      <div class="hint">每行可：① 直接填「token值 ct0值」② 完整格式 auth_token=xxx; ct0=yyy ③ 整段 Cookie 头；行尾 |proxy= 指定独立 IP；# 开头为注释。</div>
-      <label>全局代理（可选）</label>
-      <input id="proxy" placeholder="如 http://127.0.0.1:7897 · 默认自动探测">
-      <label>请求间隔（秒 · 防限流）</label>
-      <input id="delay" type="number" value="2" min="0" step="0.5">
-    </div>
-  </div>
-  <div class="grp">LLM 设置</div>
-  <div class="grid" style="margin-top:8px">
-    <div>
-      <label>LLM API Base URL（OpenAI 兼容）</label>
-      <input id="llm_base_url" value="https://api.deepseek.com/v1" placeholder="https://api.deepseek.com/v1">
-      <div class="hint">OpenAI / DeepSeek / 通义 / Ollama(http://localhost:11434/v1) 等。</div>
-    </div>
-    <div>
-      <label>LLM API Key</label>
-      <input id="llm_api_key" type="password" placeholder="sk-...">
-      <label>模型名</label>
-      <div style="display:flex;gap:8px;align-items:center">
-        <input id="llm_model" list="llm_model_list" value="deepseek-chat" placeholder="deepseek-chat / gpt-4o-mini" style="flex:1">
-        <datalist id="llm_model_list"></datalist>
-        <button id="btn_refresh_models" class="btn-ghost" onclick="refreshModels()" title="从当前 Base URL 自动拉取可用模型列表">刷新模型</button>
-        <button id="btn_test_llm" class="btn-ghost" onclick="testLLM()" title="发送一条最小请求验证 Base URL/Key/模型可用">测试</button>
-      </div>
-    </div>
-  </div>
-  <div class="grp">任务与配置</div>
-  <div class="grid" style="margin-top:8px">
-    <div>
-      <label>操作</label>
-      <select id="action">
-        <option value="full">完整流程（抓取 + 清洗 + LLM 总结）</option>
-        <option value="scrape">仅抓取（清洗统计 · 不调 LLM）</option>
-        <option value="import">导入数据（已有 CSV · 无需抓取）</option>
-        <option value="analyze">仅 LLM 总结（需已有数据）</option>
-      </select>
-      <div class="hint" id="action_hint">完整流程：抓取 → 清洗 → LLM 画像；不填 API Key 时自动跳过画像，仅生成统计与简约整理。</div>
-    </div>
-    <div>
-      <label>配置文件</label>
-      <div style="display:flex;gap:8px;align-items:flex-end">
-        <select id="cfg_profile" style="flex:1">
-          <option value="default">默认 (user_config.json)</option>
-        </select>
-        <button id="btn_save_as" class="btn-ghost" onclick="saveAsConfig()" title="把当前表单另存为一个新的命名配置">另存为…</button>
-        <button id="btn_rename_cfg" class="btn-ghost" onclick="renameConfig()" title="重命名当前命名配置">重命名</button>
-        <button id="btn_del_cfg" class="btn-ghost danger" onclick="deleteConfig()" title="删除当前命名配置">删除</button>
-        <button id="btn_refresh_cfgs" class="btn-ghost" onclick="refreshConfigs()" title="重新扫描配置文件">刷新</button>
-      </div>
-      <div class="hint">切换配置自动载入对应表单；「保存配置」写入当前所选；「另存为…」用当前表单新建一套命名配置。</div>
-    </div>
-  </div>
-  <div class="grp">存储</div>
-  <div class="grid" style="margin-top:8px">
-    <div>
-      <label>输出目录（抓取数据与结果的保存位置）</label>
-      <div style="display:flex;gap:10px;align-items:flex-end">
-        <input id="output_dir" style="flex:1" placeholder="默认：数据目录/output（可直接粘贴路径后按回车）">
-        <button id="btn_pick_outdir" class="btn-ghost" onclick="pickOutputDir()">选择…</button>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
-        <button class="chip" onclick="openDataDir('out')">打开输出目录</button>
-        <button id="btn_reset_outdir" class="chip" onclick="resetOutputDir()">恢复默认</button>
-        <span class="hint" id="outdir_hint" style="margin-top:0"></span>
-      </div>
-      <div class="hint">选择后自动保存，下次启动自动恢复；任务运行中不可切换。</div>
-    </div>
-    <div>
-      <label>数据目录（隐私数据统一存放）</label>
-      <input id="data_dir" readonly placeholder="~/TwitterProfileGenerator">
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="chip" onclick="openDataDir('data')">打开数据目录</button>
-      </div>
-      <div class="hint">Cookie、API Key、账号库等隐私数据与抓取数据统一保存在此，与程序目录分离。</div>
-    </div>
-  </div>
-  <div id="import_row" style="display:none">
-    <label>选择要导入的 CSV 文件（可多选）</label>
-    <input type="file" id="import_files" accept=".csv" multiple>
-    <button id="btn_import" class="btn-primary" style="margin-top:10px" onclick="doImport()"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg>导入并清洗</button>
-    <div class="hint">导入的 CSV 会写入当前目标的任务目录，然后自动清洗去重、生成统计与简约整理；无需 Cookie 与 API Key。</div>
-  </div>
-  <div class="actions">
-    <div class="acts-main">
-      <button id="btn_test_scrape" class="btn-ghost" onclick="testScrape()" title="抓取前先取 5 条推文验证 Cookie/代理/目标可用"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg>快速测试</button>
-      <button id="btn_start" class="btn-primary" onclick="start()"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span id="btn_start_txt">开始生成</span></button>
-      <button id="btn_stop" class="btn-ghost danger" onclick="stop()" disabled><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span id="stop_txt">停止</span></button>
-    </div>
-    <div class="acts-sub">
-      <button id="btn_save_cfg" class="btn-ghost" onclick="saveConfig()"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12l2 2v14H5z"/><path d="M8 4v5h8V4M8 20v-6h8v6"/></svg>保存配置</button>
-      <button id="btn_clear_cfg" class="btn-ghost danger" onclick="clearConfig()"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M9 5V3h6v2M7 5l1 16h8l1-16"/></svg>重置配置</button>
-    </div>
-    <div class="acts-opt">
-      <label class="check"><input type="checkbox" id="keep_awake" checked> 防休眠</label>
-      <label class="check"><input type="checkbox" id="auto_shutdown"> 自动关机</label>
-      <label class="check"><input type="checkbox" id="notify" checked> 完成通知</label>
-    </div>
-  </div>
-  <div class="hint">防休眠：任务运行期间系统不休眠（可正常息屏），独立于自动关机。自动关机：任务成功后 60 秒内关机（界面可取消）。</div>
-  <div id="err"></div>
-  <div id="error_panel" style="display:none">
-    <div class="ep-head"><span class="ep-cat" id="ep_cat"></span></div>
-    <div class="ep-guide" id="ep_guide"></div>
-    <div class="ep-llm" id="ep_llm"></div>
-  </div>
-  </section>
+    </nav>
 
-  <section id="sec_progress">
-    <h2 class="sec-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>实时进度</h2>
-    <div id="waiting_banner" style="display:none">
-      <span class="spin"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg></span>
-      <span id="waiting_txt"></span>
-    </div>
-    <!-- 线性流程：抓取 → 清洗统计 → LLM 总结 -->
-    <div class="steps">
-      <div class="step wait" id="st_scrape">
-        <div class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h5M13 12h7M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="11" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></div>
-        <div class="step-label">抓取推文</div>
-        <div class="step-state" id="st_scrape_state"></div>
-      </div>
-      <div class="step-arrow">→</div>
-      <div class="step wait" id="st_process">
-        <div class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16"/><path d="M8 3v4M12 8v4M16 13v4"/></svg></div>
-        <div class="step-label">清洗统计</div>
-        <div class="step-state" id="st_process_state"></div>
-      </div>
-      <div class="step-arrow">→</div>
-      <div class="step wait" id="st_analyze">
-        <div class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M6.5 17.5c1.1-2.1 3.2-3.2 5.5-3.2s4.4 1.1 5.5 3.2"/></svg></div>
-        <div class="step-label">LLM 总结</div>
-        <div class="step-state" id="st_analyze_state"></div>
-      </div>
-    </div>
-    <!-- 整体进度图表 -->
-    <div class="overall">
-      <div class="track"><i id="p_overall"></i></div>
-      <span class="pct" id="p_pct">0%</span>
-    </div>
-    <div class="prow"><span class="k">任务</span><span class="v" id="p_task">—</span><span class="n" id="p_elapsed">—</span></div>
-    <div class="prow" id="p_archive_row" style="display:none"><span class="k">已保存</span><span class="v" id="p_archive">—</span></div>
-    <details id="progress_detail" open>
-      <summary><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h5M13 12h7M4 17h11M19 17h1"/></svg>阶段明细</summary>
-      <div class="prow"><span class="k">阶段</span><span class="v" id="p_stage">—</span><span class="n rem" id="p_remaining">—</span></div>
-      <div class="prow"><span class="k">详情</span><span class="v" id="p_detail">—</span></div>
-      <div class="prow"><span class="k">按月归档</span><span class="v"><div class="track"><i id="p_bar"></i></div></span><span class="n" id="p_months">0/0</span></div>
-      <div class="prow"><span class="k">抓取条数</span><span class="v" id="p_count">0</span><span class="n" id="p_month_count"></span></div>
-      <div class="prow"><span class="k">清洗</span><span class="v" id="p_clean">—</span></div>
-      <div class="prow"><span class="k">LLM 分析</span><span class="v"><div class="track"><i id="p_llm"></i></div></span><span class="n" id="p_batch">0/0</span></div>
-      <div class="prow"><span class="k">电源</span><span class="v" id="p_power">—</span></div>
-      <div class="prow" id="p_shutdown_row" style="display:none"><span class="k">关机</span><span class="v" id="p_shutdown">—</span><span class="n"><button id="btn_cancel_shutdown" class="btn-ghost" onclick="cancelShutdown()">取消关机</button></span></div>
-    </details>
-  </section>
+    <main class="content" id="content">
 
-  <section>
-    <h2 class="sec-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l2.5 2L7 13M12 13h5"/></svg>事件日志</h2>
-    <div style="display:flex;justify-content:flex-end;margin:-6px 0 8px">
-      <button class="chip" onclick="exportLog()" title="把事件日志与任务信息导出为 txt">导出日志</button>
-    </div>
-    <div id="event_log" class="muted">暂无事件</div>
-  </section>
+      <section id="sec_config" class="section">
+        <header class="section-head">
+          <h2>配置</h2>
+          <p>填目标、账号与模型，然后开始任务。数据只留在这台机器上。</p>
+        </header>
 
-  <section>
-    <h2 class="sec-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>统计概览</h2>
-    <div id="stats_empty" class="empty-state">
-      <svg class="es" viewBox="0 0 220 120" aria-hidden="true">
-        <rect class="f" x="22" y="68" width="24" height="28" rx="3"/>
-        <rect class="f" x="60" y="48" width="24" height="48" rx="3"/>
-        <rect class="hi" x="98" y="26" width="24" height="70" rx="3"/>
-        <rect class="f" x="136" y="54" width="24" height="42" rx="3"/>
-        <path d="M20 96h180"/>
-        <path d="M180 18l2.4 4.8 4.8 2.4-4.8 2.4-2.4 4.8-2.4-4.8-4.8-2.4 4.8-2.4z"/>
-      </svg>
-      <p>运行任务后展示统计概览<br>（推文数 · 互动量 · 语言分布等）</p>
-    </div>
-    <div id="stats" class="stat-grid" style="display:none"></div>
-  </section>
+        <div class="panel">
+          <div class="panel-title">抓取目标</div>
+          <div class="fields">
+            <div class="field">
+              <label for="mode">提取模式</label>
+              <select id="mode">
+                <option value="user">用户（归档某用户的全部推文）</option>
+                <option value="keyword">关键词 / 标签 · 搜索抓取</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="target">目标对象</label>
+              <input id="target" placeholder="用户模式填用户名（如 Zn_Cien）；关键词模式填词/标签">
+            </div>
+            <div class="field">
+              <label for="start_date">起始日期（留空自动）</label>
+              <input id="start_date" type="date">
+            </div>
+            <div class="field">
+              <label for="end_date">结束日期（含当天）</label>
+              <input id="end_date" type="date">
+            </div>
+            <div class="field span-2">
+              <div class="row">
+                <button class="chip" onclick="quickDate('1y')">近 1 年</button>
+                <button class="chip" onclick="quickDate('3y')">近 3 年</button>
+                <button class="chip" onclick="quickDate('5y')">近 5 年</button>
+                <button class="chip" onclick="quickDate('all')">全部</button>
+                <button class="chip" onclick="quickDate('custom')">自定义</button>
+                <label class="check"><input type="checkbox" id="force_recent"> 强制重抓最近推文与空月份</label>
+              </div>
+              <p class="hint" id="date_hint">起始日期留空自动选取：用户模式 = 账号创建月起（不早于 2010-01），关键词模式 = 2010-01-01；结束日期默认今天。</p>
+              <div id="recent_row" class="recent" style="display:none"></div>
+            </div>
+          </div>
+        </div>
 
-  <section>
-    <h2 class="sec-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M6.5 17.5c1.1-2.1 3.2-3.2 5.5-3.2s4.4 1.1 5.5 3.2"/></svg>用户画像（LLM）</h2>
-    <div class="actions" id="result_actions" style="margin-top:0;padding-top:0;border-top:none">
-      <button id="dl_csv" class="btn-ghost" onclick="downloadCsv()" disabled><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg>下载清洗 CSV</button>
-      <button id="dl_md" class="btn-ghost" onclick="downloadMd()" disabled><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg>下载画像 MD</button>
-      <button id="dl_digest" class="btn-ghost" onclick="downloadDigest()" disabled><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg>下载简约整理</button>
-      <button id="dl_zip" class="btn-ghost" onclick="downloadZip()" disabled title="打包全部结果（CSV+画像+整理+JSON）为一个 zip"><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/><path d="M9 3l3 3 3-3"/></svg>打包下载</button>
-      <button id="btn_copy_profile" class="btn-ghost" onclick="copyProfile()" disabled title="复制画像 markdown 全文到剪贴板">复制画像</button>
-    </div>
-    <div id="profile_empty" class="empty-state">
-      <svg class="es" viewBox="0 0 220 140" aria-hidden="true">
-        <rect class="f" x="42" y="18" width="136" height="104" rx="10"/>
-        <circle class="hi" cx="110" cy="60" r="22"/>
-        <path d="M72 110c8-16 22-24 38-24s30 8 38 24"/>
-        <path d="M70 30h80M70 42h52"/>
-        <path d="M180 20l2.6 5.2 5.2 2.6-5.2 2.6-2.6 5.2-2.6-5.2-5.2-2.6 5.2-2.6z"/>
-        <path d="M30 32l2 4 4 2-4 2-2 4-2-4-4-2 4-2z"/>
-      </svg>
-      <p>运行后由 LLM 按所选预设生成用户画像<br>（身份 · 内容 · 风格 · 关系等）</p>
-    </div>
-    <div id="profile" class="muted" style="display:none">运行后显示</div>
-  </section>
+        <div class="panel">
+          <div class="panel-title">账号与网络</div>
+          <div class="fields">
+            <div class="field span-2">
+              <label for="cookies">Cookies · 每行一个小号</label>
+              <textarea id="cookies" rows="5" placeholder="直接填两个值：token值 ct0值&#10;或完整格式：auth_token=xxx; ct0=yyy&#10;多账号：每行一个，可加 |proxy=http://127.0.0.1:7898"></textarea>
+              <div class="hint" id="cookie_count"></div>
+              <div class="row">
+                <button id="btn_ratelimit" class="btn btn-ghost" onclick="checkRateLimit()"><span id="ratelimit_txt">检测限流状态</span></button>
+                <button id="btn_check_cookies" class="btn btn-ghost" onclick="checkAllCookies()">检查全部 Cookie</button>
+                <span id="cookie_check_result" class="hint inline"></span>
+                <span id="ratelimit_result" class="hint inline"></span>
+              </div>
+              <p class="hint">每行可：① 直接填「token值 ct0值」 ② 完整格式 auth_token=xxx; ct0=yyy ③ 整段 Cookie 头。行尾 |proxy= 指定独立出口，没写的走全局代理；# 开头为注释。</p>
+              <details class="help">
+                <summary>怎么获取 Cookie</summary>
+                <ol>
+                  <li>打开 <a href="https://x.com" target="_blank" rel="noopener">x.com</a> 登录小号，不要用主号。</li>
+                  <li>F12 → Application → Cookies → 选中 https://x.com。</li>
+                  <li>复制 auth_token 与 ct0 的 Value，填进上面的输入框。</li>
+                </ol>
+              </details>
+            </div>
+            <div class="field">
+              <label for="proxy">全局代理（可选）</label>
+              <input id="proxy" placeholder="如 http://127.0.0.1:7897 · 默认自动探测">
+            </div>
+            <div class="field">
+              <label for="delay">请求间隔（秒 · 防限流）</label>
+              <input id="delay" type="number" value="2" min="0" step="0.5">
+            </div>
+          </div>
+        </div>
 
-  <details>
-    <summary><svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="15" r="4.5"/><path d="M12 11.5L20.5 3M16 7l3 3M13.5 9.5L17 13"/></svg>如何获取 Cookie（auth_token / ct0）？</summary>
-    <ol>
-      <li>打开 https://x.com 并登录你的<strong>小号</strong>（不要用主号，有风控风险）。</li>
-      <li>F12 → Application → Cookies → 选择 https://x.com。</li>
-      <li>复制 <code>auth_token</code> 与 <code>ct0</code> 的 Value。</li>
-      <li>填进上方 Cookies 输入框，每行一个小号（可加 |proxy= 指定独立 IP）。</li>
-      <li>小号越多越快（多账号自动轮换突破限流）。</li>
-    </ol>
-  </details>
+        <div class="panel">
+          <div class="panel-title">画像模型</div>
+          <div class="fields">
+            <div class="field">
+              <label for="preset">画像预设</label>
+              <select id="preset">
+                <option value="acg">ACG 从业者（剧本家/画师/声优/官方号）</option>
+                <option value="general">通用个人用户</option>
+                <option value="brand">品牌 / 企业 / 官方账号</option>
+                <option value="creator">内容创作者（VTuber/主播/博主）</option>
+                <option value="expert">专家 / 学者 / 意见领袖</option>
+              </select>
+              <p class="hint" id="preset_hint">ACG 预设侧重：身份定位、作品与创作产出、创作风格、职业活动与业界关系等。</p>
+            </div>
+            <div class="field">
+              <label for="llm_base_url">LLM API Base URL（OpenAI 兼容）</label>
+              <input id="llm_base_url" value="https://api.deepseek.com/v1" placeholder="https://api.deepseek.com/v1">
+              <p class="hint">OpenAI / DeepSeek / 通义 / Ollama（http://localhost:11434/v1）等。</p>
+            </div>
+            <div class="field">
+              <label for="llm_api_key">LLM API Key</label>
+              <input id="llm_api_key" type="password" placeholder="sk-...">
+            </div>
+            <div class="field">
+              <label for="llm_model">模型名</label>
+              <div class="row">
+                <input id="llm_model" list="llm_model_list" value="deepseek-chat" placeholder="deepseek-chat / gpt-4o-mini" class="grow">
+                <datalist id="llm_model_list"></datalist>
+                <button id="btn_refresh_models" class="btn btn-ghost" onclick="refreshModels()">刷新模型</button>
+                <button id="btn_test_llm" class="btn btn-ghost" onclick="testLLM()">测试</button>
+              </div>
+            </div>
+          </div>
+        </div>
 
+        <div class="panel">
+          <div class="panel-title">运行与存储</div>
+          <div class="fields">
+            <div class="field">
+              <label for="action">操作</label>
+              <select id="action">
+                <option value="full">完整流程（抓取 + 清洗 + LLM 总结）</option>
+                <option value="scrape">仅抓取（清洗统计 · 不调 LLM）</option>
+                <option value="import">导入数据（已有 CSV · 无需抓取）</option>
+                <option value="analyze">仅 LLM 总结（需已有数据）</option>
+              </select>
+              <p class="hint" id="action_hint">完整流程：抓取 → 清洗 → LLM 画像；不填 API Key 时自动跳过画像。</p>
+            </div>
+            <div class="field">
+              <label for="cfg_profile">配置文件</label>
+              <select id="cfg_profile">
+                <option value="default">默认 (user_config.json)</option>
+              </select>
+              <div class="row">
+                <button id="btn_save_as" class="btn btn-ghost" onclick="saveAsConfig()">另存为</button>
+                <button id="btn_rename_cfg" class="btn btn-ghost" onclick="renameConfig()">重命名</button>
+                <button id="btn_del_cfg" class="btn btn-ghost danger" onclick="deleteConfig()">删除</button>
+                <button id="btn_refresh_cfgs" class="btn btn-ghost" onclick="refreshConfigs()">刷新</button>
+              </div>
+              <p class="hint">切换配置自动载入表单；「保存配置」写入当前所选。</p>
+            </div>
+            <div class="field span-2" id="import_row" style="display:none">
+              <label for="import_files">选择要导入的 CSV（可多选）</label>
+              <div class="row">
+                <input type="file" id="import_files" accept=".csv" multiple class="file-hidden">
+                <label for="import_files" class="btn btn-ghost">选择 CSV</label>
+                <span class="hint" id="import_file_names">未选择文件</span>
+                <button id="btn_import" class="btn btn-primary" onclick="doImport()">导入并清洗</button>
+              </div>
+              <p class="hint">导入的 CSV 会写入当前目标的任务目录，自动清洗去重并生成统计。</p>
+            </div>
+            <div class="field span-2">
+              <label for="output_dir">输出目录</label>
+              <div class="row">
+                <input id="output_dir" class="grow" placeholder="默认：数据目录/output">
+                <button id="btn_pick_outdir" class="btn btn-ghost" onclick="pickOutputDir()">选择</button>
+                <button class="chip" onclick="openDataDir('out')">打开输出目录</button>
+                <button id="btn_reset_outdir" class="chip" onclick="resetOutputDir()">恢复默认</button>
+              </div>
+              <p class="hint" id="outdir_hint">当前：默认（数据目录/output）</p>
+            </div>
+            <div class="field span-2">
+              <label for="data_dir">数据目录（隐私数据统一存放）</label>
+              <div class="row">
+                <input id="data_dir" class="grow" readonly placeholder="~/TwitterProfileGenerator">
+                <button class="chip" onclick="openDataDir('data')">打开数据目录</button>
+              </div>
+              <p class="hint">Cookie、API Key、账号库与抓取结果都在这里，与程序目录分开。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="actionbar">
+          <div class="actionbar-side">
+            <label class="check"><input type="checkbox" id="keep_awake" checked> 防休眠</label>
+            <label class="check"><input type="checkbox" id="auto_shutdown"> 自动关机</label>
+            <label class="check"><input type="checkbox" id="notify" checked> 完成通知</label>
+          </div>
+          <div class="actionbar-main">
+            <button id="btn_test_scrape" class="btn btn-ghost" onclick="testScrape()">快速测试</button>
+            <button id="btn_save_cfg" class="btn btn-ghost" onclick="saveConfig()">保存配置</button>
+            <button id="btn_clear_cfg" class="btn btn-ghost danger" onclick="clearConfig()">重置配置</button>
+            <button id="btn_stop" class="btn btn-ghost danger" onclick="stop()" disabled><span id="stop_txt">停止</span></button>
+            <button id="btn_start" class="btn btn-primary" onclick="start()"><span id="btn_start_txt">开始生成</span></button>
+          </div>
+        </div>
+        <p class="hint action-note">防休眠：任务运行期间系统不休眠，可正常息屏。自动关机：任务成功后 60 秒内关机，界面可取消。</p>
+        <div id="err"></div>
+        <div id="error_panel" class="error-panel" style="display:none">
+          <div class="ep-cat" id="ep_cat"></div>
+          <div class="ep-guide" id="ep_guide"></div>
+          <div class="ep-llm" id="ep_llm"></div>
+        </div>
+      </section>
+
+      <section id="sec_progress" class="section">
+        <header class="section-head">
+          <h2>进度</h2>
+          <p>抓取、清洗、画像三个阶段的状态与剩余工作量。</p>
+        </header>
+
+        <div id="waiting_banner" class="waiting" style="display:none">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="waiting_txt"></span>
+        </div>
+
+        <div class="steps">
+          <div class="step wait" id="st_scrape">
+            <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h5M13 12h7M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="11" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></span>
+            <span class="step-label">抓取推文</span>
+            <span class="step-state"></span>
+          </div>
+          <div class="step wait" id="st_process">
+            <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16"/><path d="M8 3v4M12 8v4M16 13v4"/></svg></span>
+            <span class="step-label">清洗统计</span>
+            <span class="step-state"></span>
+          </div>
+          <div class="step wait" id="st_analyze">
+            <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="2.7"/><path d="M7 17.4c1-1.9 2.7-2.9 5-2.9s4 1 5 2.9"/></svg></span>
+            <span class="step-label">LLM 总结</span>
+            <span class="step-state"></span>
+          </div>
+        </div>
+
+        <div class="overall">
+          <div class="track"><i id="p_overall"></i></div>
+          <span id="p_pct" class="pct">0%</span>
+        </div>
+
+        <div class="detail">
+          <div class="prow"><span class="k">任务</span><span class="v" id="p_task">—</span><span class="n" id="p_elapsed">—</span></div>
+          <div class="prow" id="p_archive_row" style="display:none"><span class="k">已保存</span><span class="v" id="p_archive">—</span></div>
+          <div class="prow"><span class="k">阶段</span><span class="v" id="p_stage">—</span><span class="n" id="p_remaining">—</span></div>
+          <div class="prow"><span class="k">详情</span><span class="v" id="p_detail">—</span></div>
+          <div class="prow"><span class="k">按月归档</span><span class="v"><div class="track"><i id="p_bar"></i></div></span><span class="n" id="p_months">0/0</span></div>
+          <div class="prow"><span class="k">抓取条数</span><span class="v" id="p_count">0</span><span class="n" id="p_month_count"></span></div>
+          <div class="prow"><span class="k">清洗</span><span class="v" id="p_clean">—</span></div>
+          <div class="prow"><span class="k">LLM 分析</span><span class="v"><div class="track"><i id="p_llm"></i></div></span><span class="n" id="p_batch">0/0</span></div>
+          <div class="prow"><span class="k">电源</span><span class="v" id="p_power">—</span></div>
+          <div class="prow" id="p_shutdown_row" style="display:none"><span class="k">关机</span><span class="v" id="p_shutdown">—</span><button id="btn_cancel_shutdown" class="btn btn-quiet" onclick="cancelShutdown()">取消关机</button></div>
+        </div>
+      </section>
+
+      <section id="sec_stats" class="section">
+        <header class="section-head">
+          <h2>统计</h2>
+          <p>清洗后的推文总量、互动与内容分布。</p>
+        </header>
+        <div id="stats_empty" class="empty">还没有统计数据。跑一次任务后显示推文量、互动和分布。</div>
+        <div id="stats" class="stat-grid" style="display:none"></div>
+      </section>
+
+      <section id="sec_profile" class="section">
+        <header class="section-head">
+          <h2>画像</h2>
+          <p>按所选预设生成的 Markdown 画像，可单独下载或复制。</p>
+        </header>
+        <div class="toolbar">
+          <button id="dl_csv" class="btn btn-ghost" onclick="downloadCsv()" disabled>下载清洗 CSV</button>
+          <button id="dl_md" class="btn btn-ghost" onclick="downloadMd()" disabled>下载画像 MD</button>
+          <button id="dl_digest" class="btn btn-ghost" onclick="downloadDigest()" disabled>下载简约整理</button>
+          <button id="dl_zip" class="btn btn-ghost" onclick="downloadZip()" disabled>打包下载</button>
+          <button id="btn_copy_profile" class="btn btn-ghost" onclick="copyProfile()" disabled>复制画像</button>
+        </div>
+        <div id="profile_empty" class="empty">运行后由 LLM 按所选预设生成画像。</div>
+        <article id="profile" style="display:none"></article>
+      </section>
+
+      <section id="sec_log" class="section">
+        <header class="section-head">
+          <h2>日志</h2>
+          <p>本次任务的事件记录，可导出为文本。</p>
+        </header>
+        <div class="toolbar"><button class="chip" onclick="exportLog()">导出日志</button></div>
+        <div id="event_log" class="log">暂无事件</div>
+      </section>
+
+    </main>
+  </div>
 </div>
-
 <script>
+
 const $=id=>document.getElementById(id);
 let resultData=null;
 let savedCookies=false;   // 当前配置已保存小号 Cookie（表单未回填明文，可经 use_saved_cookies 复用）
 let savedKey=false;       // 当前配置已保存 LLM API Key（可经 use_saved_key 复用）
-// 亮/暗主题：从 localStorage 恢复上次选择
-(function(){try{const t=localStorage.getItem("tpg_theme");if(t==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}})();
 
 function collectCfg(){
   return {
@@ -586,7 +631,7 @@ async function checkRateLimit(){
     const j=await r.json();
     if(j.error){res.innerHTML="";res.textContent="检测失败："+j.error;res.style.color="";}
     else{res.innerHTML="";res.textContent=(j.ok?"✓ 正常：":"✗ ")+j.message;
-      res.style.color=j.ok?"#7dd87d":"#ff9b9b";}
+      res.style.color=j.ok?"var(--ok)":"var(--danger)";}
   }catch(e){res.innerHTML="";res.textContent="检测失败："+e;res.style.color="";}
   clearInterval(timer);
   btn.disabled=false; $("ratelimit_txt").textContent="检测限流状态";
@@ -609,6 +654,7 @@ async function doImport(){
     if(j.error){$("err").textContent=j.error;btn.disabled=false;}
     else{
       $("import_files").value="";   // 清空选择，便于重复导入
+      $("import_file_names").textContent="未选择文件";
       poll();
     }
   }catch(e){$("err").textContent="导入失败："+e;btn.disabled=false;}
@@ -651,9 +697,9 @@ async function testScrape(){
     const j=await r.json();
     if(j.error){res.textContent="测试失败："+j.error;return;}
     if(j.ok){
-      res.style.color="#7dd87d";
+      res.style.color="var(--ok)";
       res.innerHTML="✓ "+escapeHtml(j.message)+(j.samples&&j.samples.length
-        ?'<div class="hint" style="margin-top:6px;color:var(--fg-dim)">'+j.samples.map(s=>"· "+escapeHtml(s.date||"")+" "+escapeHtml(s.content||"")).join("<br>")+"</div>":"");
+        ?'<div class="hint" style="margin-top:6px;color:var(--muted)">'+j.samples.map(s=>"· "+escapeHtml(s.date||"")+" "+escapeHtml(s.content||"")).join("<br>")+"</div>":"");
     }else{
       res.style.color=""; res.textContent="✗ "+j.message;
     }
@@ -679,7 +725,7 @@ async function testLLM(){
         model:model,profile:$("cfg_profile").value||"default"})});
     const j=await r.json();
     if(j.error){res.textContent="LLM 测试失败："+j.error;return;}
-    res.style.color="#7dd87d";
+    res.style.color="var(--ok)";
     res.textContent="✓ LLM 连通正常（"+model+"）："+j.reply;
   }catch(e){res.textContent="LLM 测试失败："+e;}
   finally{btn.disabled=false; btn.innerHTML=old;}
@@ -700,7 +746,7 @@ async function checkAllCookies(){
     if(j.error){res.textContent="检查失败："+j.error;return;}
     res.innerHTML="";
     if(j.results&&j.results.length){
-      res.innerHTML=j.results.map(x=>'<div style="margin-top:4px">账号'+x.index+'：<b style="color:'+(x.ok?"#7dd87d":"#ff9b9b")+'">'+(x.ok?"✓ 有效":"✗ 异常")+'</b> <span style="color:var(--fg-faint);font-size:11px">'+escapeHtml(x.message)+'</span></div>').join("")+
+      res.innerHTML=j.results.map(x=>'<div style="margin-top:4px">账号'+x.index+'：<b style="color:'+(x.ok?"var(--ok)":"var(--danger)")+'">'+(x.ok?"✓ 有效":"✗ 异常")+'</b> <span style="color:var(--muted);font-size:11px">'+escapeHtml(x.message)+'</span></div>').join("")+
         '<div style="margin-top:6px;font-weight:700">'+j.good+' / '+j.total+' 个有效</div>';
     }else{
       res.textContent=j.message||"检查完成";
@@ -767,12 +813,45 @@ function useRecent(btn){
   modeChanged(); presetChanged(); actionChanged(); updateDateHint();
   $("target").focus();
 }
-// 亮/暗主题切换
-function toggleTheme(){
-  const cur=document.documentElement.getAttribute("data-theme")||"dark";
-  const next=cur==="dark"?"light":"dark";
-  document.documentElement.setAttribute("data-theme",next);
-  try{localStorage.setItem("tpg_theme",next);}catch(e){}
+// 侧栏导航：滚动时高亮当前区块，点击平滑跳转
+function initNav(){
+  const links=[...document.querySelectorAll(".nav-item")];
+  const map=new Map(links.map(a=>[a.getAttribute("data-target"),a]));
+  const sections=[...document.querySelectorAll(".section[id]")];
+  const content=$("content");
+  const activeOf=sec=>map.get(sec.id);
+  let last=null;
+  function pick(){
+    const inner=content.scrollHeight-content.clientHeight>4;
+    const ref=inner?content.getBoundingClientRect().top:0;
+    let current=sections[0];
+    sections.forEach(sec=>{
+      if(sec.getBoundingClientRect().top-ref<=16)current=sec;
+    });
+    const atBottom=inner
+      ?content.scrollTop+content.clientHeight>=content.scrollHeight-8
+      :window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-8;
+    if(atBottom)current=sections[sections.length-1];
+    const a=activeOf(current);
+    if(a&&a!==last){
+      last=a;
+      links.forEach(x=>x.classList.remove("active"));
+      a.classList.add("active");
+    }
+  }
+  links.forEach(a=>{
+    const sec=document.getElementById(a.getAttribute("data-target"));
+    a.addEventListener("click",ev=>{
+      ev.preventDefault();
+      if(sec)sec.scrollIntoView({behavior:"smooth",block:"start"});
+      links.forEach(x=>x.classList.remove("active"));
+      a.classList.add("active");
+      last=a;
+    });
+  });
+  content.addEventListener("scroll",pick,{passive:true});
+  window.addEventListener("scroll",pick,{passive:true});
+  pick();
 }
 // 多配置文件：刷新列表 / 载入所选配置
 async function refreshConfigs(){
@@ -861,7 +940,7 @@ function renderEvents(events){
   el.innerHTML=events.slice(-100).map(e=>'<div><span class="t">'+escapeHtml(e.t)+'</span>'+escapeHtml(e.msg)+'</div>').join("");
   el.scrollTop=el.scrollHeight;
 }
-function setRunning(on){
+function setRunning(on,status){
   $("btn_start").disabled=on;
   $("btn_import").disabled=on;
   $("action").disabled=on;
@@ -877,7 +956,10 @@ function setRunning(on){
   $("btn_pick_outdir").disabled=on;
   $("btn_reset_outdir").disabled=on;
   const b=$("status_badge");
-  b.className="badge "+(on?"running":"idle"); b.textContent=on?"运行中":"未运行";
+  if(on){b.className="badge running";b.textContent="运行中";}
+  else if(status==="done"){b.className="badge done";b.textContent="已完成";}
+  else if(status==="error"){b.className="badge error";b.textContent="出错";}
+  else{b.className="badge idle";b.textContent="未运行";}
 }
 // 线性流程步骤条：根据 stage/status/action 渲染 ①抓取 ②清洗 ③LLM 的状态
 function renderSteps(s){
@@ -930,7 +1012,7 @@ async function poll(){
       if(eventBuf.length>200)eventBuf=eventBuf.slice(-200);
       eventSeq=s.event_total;
     }
-    setRunning(s.running);
+    setRunning(s.running, s.status);
     // 线性流程步骤条 + 整体进度图表
     renderSteps(s);
     const pct=s.progress||0;
@@ -953,7 +1035,7 @@ async function poll(){
     }else{
       $("waiting_banner").style.display="none";
     }
-    $("stage_txt").textContent=s.status==="done"?"（已完成）":s.status==="error"?"（出错）":(s.running&&s.waiting?"（等待中）":"");
+    $("stage_txt").textContent=s.stopping?"正在停止":(s.running&&s.waiting?"等待中":"");
     if(s.error){$("err").textContent="错误："+s.error;}
     else if(s.running){$("err").textContent="";}
     const stageMap={scrape:"抓取推文",process:"清洗统计",analyze:"LLM 画像"};
@@ -1040,7 +1122,6 @@ function showResultEmpty(){
 }
 function showResultData(){
   $("stats_empty").style.display="none"; $("stats").style.display="";
-  $("profile_empty").style.display="none"; $("profile").style.display="";
 }
 async function loadResult(runningStartedAt){
   try{
@@ -1067,8 +1148,11 @@ async function loadResult(runningStartedAt){
     ["是回复",st.is_reply??"—"],
   ];
   $("stats").innerHTML=cards.map(c=>'<div class="c"><div class="k">'+escapeHtml(c[0])+'</div><div class="v">'+escapeHtml(c[1])+'</div></div>').join("");
-  $("profile").innerHTML=resultData.profile?md(resultData.profile):'<div class="muted">本操作未生成 LLM 画像：可切换「仅 LLM 总结」在已有数据上生成（需 API Key）。</div>';
-  $("profile").classList.remove("muted");
+  const hasProfile=!!resultData.profile;
+  $("profile").style.display=hasProfile?"":"none";
+  $("profile_empty").style.display=hasProfile?"none":"";
+  if(hasProfile)$("profile").innerHTML=md(resultData.profile);
+  else $("profile_empty").textContent="本操作未生成 LLM 画像：可切换「仅 LLM 总结」在已有数据上生成（需 API Key）。";
   $("dl_csv").disabled=false; $("dl_digest").disabled=false;
   $("dl_md").disabled=!resultData.profile;
   $("dl_zip").disabled=false;
@@ -1106,6 +1190,12 @@ function downloadDigest(){ if(resultData&&resultData.files&&resultData.files.dig
   $("target").addEventListener("keydown",e=>{
     if(e.key==="Enter"&&!$("btn_start").disabled&&$("action").value!=="import")start();
   });
+  $("import_files").addEventListener("change",()=>{
+    const fs=$("import_files").files;
+    $("import_file_names").textContent=fs.length
+      ?[...fs].map(f=>f.name).join("、")
+      :"未选择文件";
+  });
   updateCookieCount();
   try{
     const r=await fetch("/api/config?t="+Date.now()); const j=await r.json();
@@ -1116,6 +1206,8 @@ function downloadDigest(){ if(resultData&&resultData.files&&resultData.files.dig
     const r=await fetch("/api/output_dir?t="+Date.now()); const j=await r.json();
     $("data_dir").value=j.data_dir||"";
     $("output_dir").value=j.output_dir||"";
+    $("sidebar_data_dir").textContent=j.data_dir||"—";
+    $("sidebar_data_dir").title=j.data_dir||"";
     updateOutDirHint();
   }catch(e){}
   await refreshConfigs();
@@ -1125,10 +1217,12 @@ function downloadDigest(){ if(resultData&&resultData.files&&resultData.files.dig
     $("end_date").value=d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
   }
   updateDateHint(); actionChanged();
+  initNav();
   // 页面切回前台立即刷新一次，后台时轮询降频
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) poll(); });
   poll();
 })();
+
 </script>
 </body>
 </html>
