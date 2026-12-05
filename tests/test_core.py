@@ -4,10 +4,19 @@
 运行方式：
     python tests/test_core.py          # 项目根目录下执行
 """
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# 测试必须写临时目录：app/paths 默认把进度与配置写到 ~/TwitterProfileGenerator，
+# 直接在真实数据目录里跑测试会重写 progress.json、建 output/configs。
+_TEST_HOME = tempfile.mkdtemp(prefix="tpg_test_")
+os.environ["TPG_DATA_DIR"] = _TEST_HOME
+atexit.register(shutil.rmtree, _TEST_HOME, True)
 
 import pandas as pd  # noqa: E402
 
@@ -294,6 +303,228 @@ def test_archive_output():
         paths.set_task_key("")
 
 
+def _cleanup_task(key):
+    import paths
+    d = os.path.join(paths.output_root(), key)
+    if os.path.isdir(d):
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def test_account_state():
+    """无数据时按账号池状态区分 Cookie 失效/限流（twscrape 0.21 会静默返回 0 条）。"""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    class _Acc:
+        def __init__(self, active=True, locks=None):
+            self.active = active
+            self.locks = locks or {}
+
+    class _Pool:
+        def __init__(self, accs):
+            self.accs = accs
+
+        async def get_all(self):
+            return self.accs
+
+    class _Eng:
+        def __init__(self, accs):
+            self.pool = _Pool(accs)
+
+        account_state = scraper.Scraper.account_state
+
+    check("inactive 账号 → cookie",
+          asyncio.run(scraper.Scraper.account_state(_Eng([_Acc(False)]))) == "cookie")
+    soon = datetime.now(timezone.utc) + timedelta(minutes=5)
+    check("短锁 → ratelimited",
+          asyncio.run(scraper.Scraper.account_state(
+              _Eng([_Acc(True, {"UserTweets": soon})]))) == "ratelimited")
+    long_lock = datetime.now(timezone.utc) + timedelta(minutes=15)
+    check("长锁 → cookie",
+          asyncio.run(scraper.Scraper.account_state(
+              _Eng([_Acc(True, {"UserTweets": long_lock})]))) == "cookie")
+    check("正常 → None",
+          asyncio.run(scraper.Scraper.account_state(_Eng([_Acc(True)]))) is None)
+    try:
+        asyncio.run(scraper.Scraper._raise_if_blocked(_Eng([_Acc(False)])))
+    except RuntimeError as e:
+        check("无数据时报 Cookie 过期", "Cookie" in str(e))
+    else:
+        check("无数据时报 Cookie 过期", False)
+
+
+def test_partial_merge():
+    """失败/停止时的半成品文件要能被下次运行合并回来。"""
+    import paths
+    paths.set_task_key("_unittest_partial")
+    try:
+        os.makedirs(paths.out_dir(), exist_ok=True)
+        target = os.path.join(paths.out_dir(), "recent_main.csv")
+        partial = scraper.partial_csv_path(target)
+        scraper.save_rows([{"Date": "2025-01-01", "Link": "https://x.com/a/1",
+                            "Content": "一"}], partial)
+        merged = scraper.merge_partial_rows(target, [
+            {"Date": "2025-01-02", "Link": "https://x.com/a/2", "Content": "二"}])
+        check("半成品并入结果", len(merged) == 2)
+        scraper.clear_partial(target)
+        check("半成品清理", not os.path.exists(partial))
+        check("正式文件不受影响", not os.path.exists(target))
+    finally:
+        _cleanup_task("_unittest_partial")
+        paths.set_task_key("")
+
+
+def test_empty_month_marker():
+    """空月份写标记后不再重查；只有表头不算完成。"""
+    import paths
+    paths.set_task_key("_unittest_empty")
+    try:
+        os.makedirs(paths.archive_dir(), exist_ok=True)
+        check("空月份默认未完成", not scraper.month_done("2020_01"))
+        scraper.mark_month_empty("2020_01")
+        check("写空标记即完成", scraper.month_done("2020_01"))
+        scraper.save_rows([{"Date": "2020-02-01", "Link": "https://x.com/a/1"}],
+                          os.path.join(paths.archive_dir(), "2020_02.csv"))
+        check("有数据行即完成", scraper.month_done("2020_02"))
+        scraper.save_rows([], os.path.join(paths.archive_dir(), "2020_03.csv"))
+        check("只有表头不算完成", not scraper.month_done("2020_03"))
+        scraper.unmark_month_empty("2020_01")
+        check("清标记后重查", not scraper.month_done("2020_01"))
+    finally:
+        _cleanup_task("_unittest_empty")
+        paths.set_task_key("")
+
+
+def test_error_classify():
+    """错误分类：twscrape 解析异常、X 风控、权限词都要归对类。"""
+    import app
+    cases = {
+        "Authorization: Denied by access control": "cookie",
+        "UserParseError: failed to parse user object": "scraper",
+        "AbortReqError": "scraper",
+        "找不到用户 @nobody": "notfound",
+        "insufficient_quota": "llm",
+        "httpx.ConnectError: Connection refused": "network",
+        "PermissionError: [WinError 5] Access is denied": "permission",
+        "Cookie 无效或过期": "cookie",
+    }
+    for text, cat in cases.items():
+        got = app._local_diagnose(text)["category"]
+        check(f"诊断分类「{text[:22]}」→ {cat}", got == cat)
+
+
+def test_import_reserved_names():
+    """导入 CSV 不能占用抓取流程的专用文件名（含大小写变体）。"""
+    import app
+    for name in ("recent_main.csv", "recent_replies.csv", "keyword.csv",
+                 "CLEAN_TWEETS.CSV", "Recent_Main.CSV"):
+        check(f"导入拒绝 {name}", app._safe_import_filename(name) is None)
+    check("普通导入名放行", app._safe_import_filename("my_tweets.csv") == "my_tweets.csv")
+
+
+def test_handler_header_checks():
+    """Host/Origin 校验：外站来源与非本机 Host 一律拒绝。"""
+    import app
+    h = object.__new__(app.Handler)
+    h.headers = {"Host": "evil.example.com"}
+    check("非本机 Host 拒绝", h._host_allowed() is False)
+    h.headers = {"Host": "127.0.0.1:8001"}
+    check("本机 Host 放行", h._host_allowed() is True)
+    h.headers = {"Origin": "http://evil.example.com"}
+    check("外站 Origin 拒绝", h._origin_allowed() is False)
+    h.headers = {"Origin": "http://127.0.0.1:8001"}
+    check("本机 Origin 放行", h._origin_allowed() is True)
+    h.headers = {}
+    check("无 Origin 视为非浏览器", h._origin_allowed() is True)
+
+
+def test_proxy_probe():
+    """代理预检：socks5 要真握手；带认证的 HTTP 代理要带 Proxy-Authorization。"""
+    import asyncio
+    import app
+
+    ok, _ = asyncio.run(app._probe_connect("socks5://127.0.0.1:9", timeout=0.6))
+    check("socks5 死端口判失败", ok is False)
+
+    async def http_case():
+        seen = {}
+
+        async def handler(reader, writer):
+            try:
+                req = await reader.readuntil(b"\r\n\r\n")
+                seen["auth"] = b"Proxy-Authorization: Basic " in req
+                writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                await writer.drain()
+            except Exception:
+                pass
+            finally:
+                writer.close()
+
+        srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+        port = srv.sockets[0].getsockname()[1]
+        try:
+            result = await app._probe_connect(f"http://u:p@127.0.0.1:{port}", timeout=2)
+        finally:
+            srv.close()
+            await srv.wait_closed()
+        return result, seen
+
+    (ok2, _), seen = asyncio.run(http_case())
+    check("HTTP 代理认证握手成功", ok2 is True)
+    check("CONNECT 带 Proxy-Authorization", seen.get("auth") is True)
+
+    async def socks_case():
+        async def handler(reader, writer):
+            try:
+                head = await reader.readexactly(2)
+                await reader.readexactly(head[1])          # 认证方式列表
+                writer.write(b"\x05\x00")                   # 选无认证
+                await writer.drain()
+                await reader.readexactly(4)                 # VER CMD RSV ATYP
+                ln = (await reader.readexactly(1))[0]       # 域名长度
+                await reader.readexactly(ln + 2)            # 域名 + 端口
+                writer.write(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x50")
+                await writer.drain()
+            except Exception:
+                pass
+            finally:
+                writer.close()
+
+        srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+        port = srv.sockets[0].getsockname()[1]
+        try:
+            return await app._probe_connect(f"socks5://127.0.0.1:{port}", timeout=2)
+        finally:
+            srv.close()
+            await srv.wait_closed()
+
+    ok3, _ = asyncio.run(socks_case())
+    check("SOCKS5 握手成功", ok3 is True)
+
+
+def test_per_account_proxy():
+    """账号行尾 |proxy= 必须生效：API 层不能再用全局代理盖掉它。"""
+    import asyncio
+    import paths
+    paths.set_task_key("_unittest_proxy")
+    old_detect = scraper.detect_proxy
+    try:
+        scraper.detect_proxy = lambda: "http://127.0.0.1:7897"
+        eng = scraper.Scraper(
+            "auth_token=a; ct0=b |proxy=socks5://127.0.0.1:10808",
+            delay=0, pool_wait_timeout=1)
+        asyncio.run(eng.setup())
+        acc = asyncio.run(eng.pool.get_account("acct_1"))
+        check("账号代理保留", acc.proxy == "socks5://127.0.0.1:10808")
+        check("API 不挂全局代理", eng.api.proxy is None)
+        check("账号出口解析正确",
+              acc.resolve_proxy(eng.api.proxy) == "socks5://127.0.0.1:10808")
+    finally:
+        scraper.detect_proxy = old_detect
+        _cleanup_task("_unittest_proxy")
+        paths.set_task_key("")
+
+
 if __name__ == "__main__":
     test_presets()
     test_templates()
@@ -311,5 +542,13 @@ if __name__ == "__main__":
     test_is_reply_zero_not_counted()
     test_with_media_string_cols()
     test_archive_output()
+    test_account_state()
+    test_partial_merge()
+    test_empty_month_marker()
+    test_error_classify()
+    test_import_reserved_names()
+    test_handler_header_checks()
+    test_proxy_probe()
+    test_per_account_proxy()
     print("\nALL_OK" if ok else "HAS_FAILURES")
     sys.exit(0 if ok else 1)

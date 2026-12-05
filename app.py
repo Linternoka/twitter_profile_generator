@@ -11,6 +11,7 @@
 依赖：twscrape、pandas、httpx（GUI 零额外依赖，纯标准库 http.server）。
 """
 import asyncio
+import base64
 import copy
 import ctypes
 import json
@@ -488,8 +489,14 @@ def _record_recent(cfg: dict) -> None:
         pass
 
 
+# 抓取流程自己的 CSV 名：导入时禁止占用，避免覆盖断点续跑依赖的正式文件
+_RESERVED_CSV = {"clean_tweets.csv", "recent_main.csv",
+                 "recent_replies.csv", "keyword.csv"}
+
+
 def _safe_import_filename(name) -> str | None:
-    """校验导入文件名，覆盖 Windows 对尾随空格/句点的规范化规则。"""
+    """校验导入文件名，覆盖 Windows 对尾随空格/句点的规范化规则。
+    同时拒绝抓取流程的专用文件名（覆盖会导致续跑误判或数据丢失）与保留设备名。"""
     raw = (name or "").strip()
     base = os.path.basename(raw)
     if not raw or base != raw or base.startswith("."):
@@ -497,7 +504,7 @@ def _safe_import_filename(name) -> str | None:
     canonical = base.rstrip(" .")
     if not canonical.lower().endswith(".csv"):
         return None
-    if canonical.lower() == "clean_tweets.csv":
+    if canonical.lower() in _RESERVED_CSV:
         return None
     stem = canonical[:-4].rstrip(" .").upper()
     if stem in {"CON", "PRN", "AUX", "NUL"} or stem.startswith(("COM", "LPT")) and stem[3:].isdigit():
@@ -598,7 +605,8 @@ def mask_config(cfg: dict) -> dict:
 # ------------------------------ 错误诊断 ------------------------------
 _ERROR_RULES = [
     (("auth_token", "ct0", "login", "authexception", "cookie", "登录", "登入",
-      "username", "has no attribute", "http 401", "http 403", "invalidcookie"), "cookie",
+      "http 401", "http 403", "invalidcookie", "could not authenticate",
+      "denied by access control", "session expired"), "cookie",
      "Cookie 无效或过期",
      ("重新登录小号后复制最新 Cookie",
       "打开 https://x.com → F12 → Application → Cookies 复制 auth_token 与 ct0",
@@ -611,16 +619,24 @@ _ERROR_RULES = [
      "触发限流",
      ("等待 15 分钟后重试", "增加小号数量（每行一个）提升配额",
       "调大请求间隔（建议 ≥2 秒）", "为每个账号配置独立 |proxy= 代理 IP")),
+    (("userparseerror", "xclidparseerror", "xclidaccounterror", "abortreqerror",
+      "parseerror", "signing script not found", "twscrape"), "scraper",
+     "X 接口解析失败（twscrape 版本可能落后）",
+     ("升级 twscrape：pip install -U \"twscrape>=0.21.1\"",
+      "可选浏览器指纹后端：pip install \"twscrape[curl]\"，再设环境变量 TWS_HTTP_BACKEND=curl",
+      "确认系统时间准确（时间偏差也会导致签名失败）",
+      "若持续出现，到 twscrape 仓库看最新 issue 或稍后重试")),
+    (("unauthorized", "forbidden", "api_key", "invalid api key", "insufficient",
+      "chat/completions", "authentication"), "llm",
+     "LLM API 配置问题",
+     ("检查 API Key 是否正确、未过期", "确认 Base URL 与模型名匹配（如 DeepSeek 用 deepseek-chat）",
+      "确认账号余额充足", "本地 Ollama 需先启动服务")),
     (("proxy", "timeout", "timed out", "connection", "connect", "network", "网络", "代理"), "network",
      "网络 / 代理异常",
      ("确认本机代理已开启（Clash / v2rayN 等）", "检查代理地址与端口是否正确",
       "尝试更换代理节点或关闭代理直连", "检查本机网络连接")),
-    (("unauthorized", "forbidden", "api_key", "invalid api key",
-      "insufficient", "chat/completions"), "llm",
-     "LLM API 配置问题",
-     ("检查 API Key 是否正确、未过期", "确认 Base URL 与模型名匹配（如 DeepSeek 用 deepseek-chat）",
-      "确认账号余额充足", "本地 Ollama 需先启动服务")),
-    (("permission", "denied", "拒绝访问", "access"), "permission",
+    (("permissionerror", "permission denied", "access is denied", "拒绝访问",
+      "winerror 5", "errno 13"), "permission",
      "文件 / 权限问题",
      ("确认程序目录可写（勿放在 Program Files 等只读目录）", "可尝试以管理员身份运行")),
     (("memoryerror", "memory error", "内存"), "memory",
@@ -695,25 +711,38 @@ def write_result(stats, profile, files: dict, preset: str = ""):
 
 async def _probe_connect(proxy_url: str, host: str = "x.com", port: int = 443,
                          timeout: float = 3.0):
-    """经 HTTP(S) 代理建 CONNECT 隧道到 host:port 验证链路可用；socks5 跳过。
-    返回 (ok, err)。死节点/直连被墙时隧道握手会挂起 → 快速识别而非干等搜索超时。"""
+    """经代理验证到 host:port 的链路，返回 (ok, err)。
+    - HTTP(S) 代理：发 CONNECT；URL 带 user:pass 时补 Proxy-Authorization
+    - socks5/socks5h：做一次真实握手（旧实现直接返回 True，等于没测）
+    死节点/直连被墙时握手会挂起 → 快速识别，而不是干等搜索超时。"""
     from urllib.parse import urlparse
     u = urlparse(proxy_url if "://" in proxy_url else "http://" + proxy_url)
-    if (u.scheme or "").lower() == "socks5":
-        return True, ""
+    scheme = (u.scheme or "http").lower()
     phost = u.hostname or "127.0.0.1"
-    pport = u.port or 443
+    user = urllib.parse.unquote(u.username or "")
+    pwd = urllib.parse.unquote(u.password or "")
+    if scheme.startswith("socks"):
+        pport = u.port or 1080
+        return await _probe_socks5(phost, pport, user, pwd, host, port, timeout)
+    pport = u.port or (443 if scheme == "https" else 80)
     try:
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(phost, pport), timeout=timeout)
-        req = f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n"
-        writer.write(req.encode())
-        await writer.drain()
-        line = await asyncio.wait_for(reader.readline(), timeout=timeout)
         try:
+            req = f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n"
+            if user or pwd:
+                token = base64.b64encode(f"{user}:{pwd}".encode("utf-8")).decode("ascii")
+                req += f"Proxy-Authorization: Basic {token}\r\n"
+            req += "\r\n"
+            writer.write(req.encode())
+            await writer.drain()
+            line = await asyncio.wait_for(reader.readline(), timeout=timeout)
+        finally:
             writer.close()
-        except Exception:
-            pass
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
         if b" 200" in line.split(b"\r\n")[0]:
             return True, ""
         return False, line.decode("utf-8", "replace").strip() or "代理拒绝连接"
@@ -723,33 +752,67 @@ async def _probe_connect(proxy_url: str, host: str = "x.com", port: int = 443,
         return False, str(e)
 
 
-async def _classify_account_state(eng) -> str | None:
-    """根据 twscrape 账号池状态推断探测失败原因：
-    - active=false（会话过期/被封）或 SearchTimeline 被锁约 15 分钟（已登出）→ "cookie"
-    - SearchTimeline 短锁（限流 reset 时间）→ "ratelimited"
-    - 其它 → None。
-    twscrape 内部把 XClIdAccountError（登出）锁 15 分钟、429 限流锁到 reset 时间，
-    调用方拿不到原始异常，只能从锁时长反推。"""
+async def _probe_socks5(phost: str, pport: int, user: str, pwd: str,
+                        host: str, port: int, timeout: float):
+    """最小 SOCKS5 握手：协商认证方式 → （可选）用户名密码认证 → CONNECT 目标。
+    只为「代理是否真的能用」做验证，不转发数据。"""
     try:
-        from twscrape.utils import utc
-        accs = await eng.pool.get_all()
-        if not accs:
-            return None
-        acc = accs[0]
-        if not getattr(acc, "active", True):
-            return "cookie"
-        locks = getattr(acc, "locks", {}) or {}
-        lock = locks.get("SearchTimeline")
-        if lock is not None:
-            try:
-                remaining = (lock - utc.now()).total_seconds()
-            except Exception:
-                remaining = 15 * 60
-            if remaining >= 14 * 60:
-                return "cookie"
-            if remaining > 0:
-                return "ratelimited"
-        return None
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(phost, pport), timeout=timeout)
+    except Exception as e:
+        return False, str(e)
+    try:
+        methods = b"\x00" if not (user or pwd) else b"\x00\x02"
+        writer.write(b"\x05" + bytes([len(methods)]) + methods)
+        await writer.drain()
+        ver, method = await asyncio.wait_for(reader.readexactly(2), timeout=timeout)
+        if ver != 5:
+            return False, "不是 SOCKS5 代理"
+        if method == 0x02:
+            u_b, p_b = user.encode("utf-8"), pwd.encode("utf-8")
+            if len(u_b) > 255 or len(p_b) > 255:
+                return False, "代理用户名/密码过长"
+            writer.write(b"\x01" + bytes([len(u_b)]) + u_b
+                         + bytes([len(p_b)]) + p_b)
+            await writer.drain()
+            _ver, status = await asyncio.wait_for(reader.readexactly(2), timeout=timeout)
+            if status != 0:
+                return False, "SOCKS5 认证失败"
+        elif method != 0x00:
+            return False, f"SOCKS5 代理不接受无认证方式（{method}）"
+        h = host.encode("idna") if not host.isascii() else host.encode("ascii")
+        writer.write(b"\x05\x01\x00\x03" + bytes([len(h)]) + h
+                     + int(port).to_bytes(2, "big"))
+        await writer.drain()
+        rep = await asyncio.wait_for(reader.readexactly(4), timeout=timeout)
+        if rep[1] != 0:
+            return False, f"SOCKS5 连接目标失败（code {rep[1]}）"
+        atyp = rep[3]
+        if atyp == 0x01:
+            await asyncio.wait_for(reader.readexactly(4 + 2), timeout=timeout)
+        elif atyp == 0x04:
+            await asyncio.wait_for(reader.readexactly(16 + 2), timeout=timeout)
+        elif atyp == 0x03:
+            ln = (await asyncio.wait_for(reader.readexactly(1), timeout=timeout))[0]
+            await asyncio.wait_for(reader.readexactly(ln + 2), timeout=timeout)
+        return True, ""
+    except asyncio.TimeoutError:
+        return False, "SOCKS5 握手超时（节点可能失效）"
+    except Exception as e:
+        return False, str(e)
+    finally:
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except Exception:
+            pass
+
+
+async def _classify_account_state(eng) -> str | None:
+    """兼容旧调用：账号状态判断已挪到 scraper.Scraper.account_state
+    （会遍历全部账号，并支持 UserTweets 等队列锁）。"""
+    try:
+        return await eng.account_state()
     except Exception:
         return None
 
@@ -1201,16 +1264,36 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        # /api/* 统一校验本机来源与 Host（DNS rebinding / CSRF 的纵深防御）
+        if path.startswith("/api/") and not (self._origin_allowed() and self._host_allowed()):
+            self._send(403, b"Forbidden", "text/plain")
+            return
         if path in ("/", "/index.html"):
             try:
                 with open(os.path.join(STATIC_DIR, "index.html"), "rb") as f:
                     self._send(200, f.read(), "text/html; charset=utf-8")
             except OSError:
                 self._send(404, "index.html 缺失".encode("utf-8"), "text/plain; charset=utf-8")
+        elif path == "/app.css":
+            try:
+                with open(os.path.join(STATIC_DIR, "app.css"), "rb") as f:
+                    self._send(200, f.read(), "text/css; charset=utf-8")
+            except OSError:
+                self._send(404, "app.css 缺失".encode("utf-8"), "text/plain; charset=utf-8")
         elif path == "/api/status":
             # 取一致快照后再读取/序列化，避免任务线程并发修改 data 导致
             # json.dumps RuntimeError 或读到半更新状态
             d = PROGRESS.snapshot()
+            events = d["events"]
+            event_total = len(events)
+            # 事件增量：前端带 ?events_since=N 时只回新增部分；序号失效（任务重置）回全量
+            since_raw = urllib.parse.parse_qs(
+                urlparse(self.path).query).get("events_since", [""])[0]
+            try:
+                since_n = int(since_raw)
+            except (TypeError, ValueError):
+                since_n = -1
+            events_out = events[since_n:] if 0 <= since_n <= event_total else events
             # 由后端计算关机剩余秒数，避免前端时区/解析问题
             shutdown_remaining = None
             if d["auto_shutdown"] and d["shutdown_in"] is not None:
@@ -1239,7 +1322,8 @@ class Handler(BaseHTTPRequestHandler):
                 "stopping": d["stopping"],
                 "waiting": d["waiting"],
                 "waiting_detail": d["waiting_detail"],
-                "events": d["events"],
+                "events": events_out,
+                "event_total": event_total,
                 "scrape": d["scrape"],
                 "process": d["process"],
                 "analyze": d["analyze"],
@@ -1375,6 +1459,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, b"Forbidden", "text/plain")
             return
         path = urlparse(self.path).path
+        if path == "/api/import":
+            # 32MB 级别的 CSV 上传/落盘可能超过默认 30 秒读超时，单独放宽
+            self.connection.settimeout(120)
         try:
             # 导入接口可携带较大 CSV 内容，放宽限制；其余接口保持 2MB
             limit = 32 * 1024 * 1024 if path == "/api/import" else 2 * 1024 * 1024
@@ -1482,16 +1569,18 @@ class Handler(BaseHTTPRequestHandler):
                 paths.set_task_key(task_key(data))
                 os.makedirs(paths.out_dir(), exist_ok=True)
                 written = []
+                seen = set()   # Windows 文件名不区分大小写，A.csv 与 a.csv 会互相覆盖
                 for fname, content in files.items():
                     base = _safe_import_filename(fname)
-                    # 仅允许普通 .csv 文件名；拒绝隐藏文件、保留设备名与自身清洗结果，
-                    # 避免 Windows 规范化后覆盖/污染任务数据
-                    if base is None or base in written:
+                    # 仅允许普通 .csv 文件名；拒绝隐藏文件、保留设备名与抓取流程的
+                    # 专用文件名，避免 Windows 规范化后覆盖/污染任务数据
+                    if base is None or base.lower() in seen:
                         continue
                     try:
                         with open(os.path.join(paths.out_dir(), base), "w",
                                   encoding="utf-8-sig", newline="") as f:
                             f.write(str(content))
+                        seen.add(base.lower())
                         written.append(base)
                     except Exception:
                         continue

@@ -12,6 +12,7 @@
 """
 import asyncio
 import csv
+import glob
 import os
 import re
 import socket
@@ -116,14 +117,19 @@ def count_csv_rows(path: str) -> int:
 def _is_auth_error(e) -> bool:
     """X 鉴权失败（Cookie 无效/过期/被风控）特征。
     twscrape 在 Cookie 失效时会抛 HttpStatusError("HTTP 401") / ("HTTP 403")
-    或 InvalidCookieException 等，需要向用户给出清晰提示而非隐藏或误判。
+    或 InvalidCookieException 等；新版还会把会话失效转成账号 inactive 后静默结束，
+    所以无数据时还要结合账号池状态判断（见 Scraper.account_state）。
     """
     s = str(e).lower()
     return any(k in s for k in ("http 401", "http 403", "invalidcookie",
-                                "authexception", "not logged in", "logged out"))
+                                "authexception", "not logged in", "logged out",
+                                "could not authenticate", "unable to authenticate",
+                                "denied by access control", "session expired"))
 
 
 COOKIE_EXPIRED_MSG = "Cookie 无效或过期：X 返回 401/403，请更新小号 Cookie 后重试"
+RATELIMITED_MSG = ("当前处于推特限速状态（HTTP 429）：建议等待 15 分钟、"
+                   "增加小号数量或调大请求间隔后重试")
 
 
 def _safe_join(items, attr=None, default=""):
@@ -199,6 +205,38 @@ def save_rows(rows: list[dict], path: str) -> int:
     return len(df)
 
 
+def partial_csv_path(path: str) -> str:
+    """失败/停止时保存的半成品路径：与正式文件分开命名，避免续跑逻辑误判“已完成”。"""
+    if path.lower().endswith(".csv"):
+        return path[:-4] + ".partial.csv"
+    return path + ".partial.csv"
+
+
+def _read_csv_rows(path: str) -> list[dict]:
+    """读回半成品 CSV（全部按字符串读，避免空串变 NaN）。"""
+    try:
+        df = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+        return df.to_dict("records")
+    except Exception:
+        return []
+
+
+def merge_partial_rows(path: str, rows: list[dict]) -> list[dict]:
+    """把上次失败/停止留下的半成品并入本次结果，由 save_rows 统一按 Link 去重。"""
+    p = partial_csv_path(path)
+    if not os.path.exists(p):
+        return rows
+    old = _read_csv_rows(p)
+    return (old + rows) if old else rows
+
+
+def clear_partial(path: str) -> None:
+    try:
+        os.remove(partial_csv_path(path))
+    except OSError:
+        pass
+
+
 def month_ranges(start: date, end: date):
     """
     生成 (标签, since, until) 逐月覆盖 [start, end]。
@@ -220,8 +258,31 @@ def month_ranges(start: date, end: date):
             m, y = 1, y + 1
 
 
+def empty_marker(label: str) -> str:
+    """月份“确实没有数据”的标记文件（避免每轮重跑都重新搜索空月份）。"""
+    return os.path.join(paths.archive_dir(), f"{label}.empty")
+
+
+def mark_month_empty(label: str) -> None:
+    try:
+        with open(empty_marker(label), "w", encoding="utf-8") as f:
+            f.write(f"{date.today().isoformat()}\n")
+    except OSError:
+        pass
+
+
+def unmark_month_empty(label: str) -> None:
+    try:
+        os.remove(empty_marker(label))
+    except OSError:
+        pass
+
+
 def month_done(label: str) -> bool:
-    """仅当月份文件里确实有数据行才算完成（空结果会被重查）。"""
+    """月份已完成：正式文件里确实有数据行，或有“确实为空”的标记。
+    失败/中断不会写标记，下次仍会重查。"""
+    if os.path.exists(empty_marker(label)):
+        return True
     path = os.path.join(paths.archive_dir(), f"{label}.csv")
     if not os.path.exists(path):
         return False
@@ -321,7 +382,63 @@ class Scraper:
         finally:
             if not task.done():
                 task.cancel()
+                # 等取消落地，避免任务悬空（退出时会刷 "Task was destroyed" 警告）
+                await asyncio.gather(task, return_exceptions=True)
         return rows, error
+
+    async def account_state(self) -> str | None:
+        """根据账号池判断当前阻塞原因（无数据时用于区分故障，避免报成“0 条”）：
+        - 有账号被标 inactive（会话失效/被封）→ "cookie"
+        - 队列锁接近 15 分钟（twscrape 对登出/封禁的冷却）→ "cookie"
+        - 队列锁较短（429 限流的 reset 时间）→ "ratelimited"
+        - 其它 → None
+        """
+        try:
+            from twscrape.utils import utc
+            accs = await self.pool.get_all()
+            if not accs:
+                return None
+            now = utc.now()
+            for acc in accs:
+                if not getattr(acc, "active", True):
+                    return "cookie"
+            for acc in accs:
+                locks = getattr(acc, "locks", {}) or {}
+                for queue in ("SearchTimeline", "UserTweets",
+                              "UserTweetsAndReplies", "UserByScreenName"):
+                    lock = locks.get(queue)
+                    if lock is None:
+                        continue
+                    try:
+                        remaining = (lock - now).total_seconds()
+                    except Exception:
+                        continue   # 时间格式不认识时当作未知，不误判成 Cookie 失效
+                    if remaining >= 14 * 60:
+                        return "cookie"
+                    if remaining > 0:
+                        return "ratelimited"
+            return None
+        except Exception:
+            return None
+
+    async def _raise_if_blocked(self) -> None:
+        """无数据时先排除 Cookie 失效与限流，再让调用方报“空/找不到”。"""
+        state = await self.account_state()
+        if state == "cookie":
+            raise RuntimeError(COOKIE_EXPIRED_MSG)
+        if state == "ratelimited":
+            raise RuntimeError(RATELIMITED_MSG)
+
+    def _save_partial(self, path: str, rows: list[dict], name: str) -> None:
+        """失败/停止时保存半成品，下次运行 upsert 回来。正式文件名不动。"""
+        if not rows:
+            return
+        p = partial_csv_path(path)
+        try:
+            save_rows(rows, p)
+            print(f"[scraper] {name} 已保存半成品：{p}（{len(rows)} 条）")
+        except Exception as e:
+            print(f"[scraper] {name} 半成品保存失败（忽略）：{e}")
 
     async def setup(self) -> None:
         """创建账号池并加入所有 cookie 账号（多账号自动轮换）。
@@ -368,8 +485,11 @@ class Scraper:
         if not added:
             raise RuntimeError("没有可用的 cookie（每行需同时含 auth_token 和 ct0）")
         self.pool = pool
-        self.api = API(pool=pool, proxy=self.global_proxy)
-        self._r(detail=f"已就绪 {len(added)} 个账号" + (f"，代理 {self.global_proxy}" if self.global_proxy else ""))
+        # 不把全局代理传给 API：twscrape 的取值顺序是 [请求级, TWS_PROXY, 账号]，
+        # 传了全局值会盖掉每个账号行尾的 |proxy=（多 IP 出口会失效）。
+        # 每个账号的出口已在上面按行解析、写进账号库，API 层保持空即可。
+        self.api = API(pool=pool)
+        self._r(detail=f"已就绪 {len(added)} 个账号" + (f"，全局代理 {self.global_proxy}" if self.global_proxy else ""))
 
     async def scrape_user(self, username: str, start_date: date | None,
                           end_date: date | None, force_recent: bool = False):
@@ -385,6 +505,9 @@ class Scraper:
                 raise RuntimeError(COOKIE_EXPIRED_MSG) from e
             raise
         if user is None:
+            # twscrape 0.21 起请求失败/无可用账号会静默返回 None：
+            # 先排除 Cookie 失效与限流，再报“找不到用户”，否则最像故障的场景会被误导。
+            await self._raise_if_blocked()
             raise RuntimeError(f"找不到用户 @{username}")
         statuses = getattr(user, "statusesCount", None)
         self._r(detail=f"目标 @{username}" + (f"（statuses_count={statuses}）" if statuses is not None else ""))
@@ -429,8 +552,9 @@ class Scraper:
             self._r(detail=f"含回复推文已存在（{replies_rows} 条），跳过")
         await self._interruptible_sleep(self.delay, "请求间隔等待（防限流）")
 
-        # Pass B：search 按月补历史
-        await self._scrape_months(f"from:{username}", start, end)
+        # Pass B：search 按月补历史（强制重抓最近推文时，空月份标记也一并清掉重查）
+        await self._scrape_months(f"from:{username}", start, end,
+                                  force_empty=force_recent)
         return user
 
     async def scrape_keyword(self, keyword: str, start_date: date | None, end_date: date | None):
@@ -453,22 +577,39 @@ class Scraper:
         rows, err = await self._consume(gen_factory(), on_progress,
                                         f"{name}：等待数据返回…")
         if isinstance(err, StopRequested):
-            raise err   # 用户停止：立即向上传播，不当作普通失败
+            self._save_partial(path, rows, name)   # 用户停止也不丢已抓数据
+            raise err
         if err is not None:
             if _is_auth_error(err):
                 raise RuntimeError(COOKIE_EXPIRED_MSG) from err
-            # 失败不落盘（与 _scrape_months 一致）：若把部分行写入，下次运行
-            # count_csv_rows>0 会误判"已存在"而跳过，缺失部分将永久不抓
+            # 失败/中断的半成品单独存 *.partial.csv：不写正式文件名，
+            # 避免 count_csv_rows>0 把不完整结果误判成“已完成”而永久跳过。
+            self._save_partial(path, rows, name)
             print(f"[scraper] {name} 失败：{err}")
-            self._r(detail=f"{name} 失败：{err}")
+            self._r(detail=f"{name} 失败：{err}"
+                          + (f"（已保存 {len(rows)} 条半成品，重试会接着用）" if rows else ""))
+            return len(rows)
+        if not rows:
+            # 0 条不一定是“这个号没推文”：新版 twscrape 请求失败也会静默结束
+            await self._raise_if_blocked()
+            self._r(detail=f"{name} 完成：0 条")
             return 0
-        n = save_rows(rows, path)
+        merged = merge_partial_rows(path, rows)
+        n = save_rows(merged, path)
+        clear_partial(path)
         self._r(detail=f"{name} 完成：{n} 条", count=n)
         print(f"[scraper] {name} 完成：{n} 条 → {path}")
         return n
 
-    async def _scrape_months(self, query: str, start: date, end: date) -> int:
+    async def _scrape_months(self, query: str, start: date, end: date,
+                             force_empty: bool = False) -> int:
         ranges = list(month_ranges(start, end))
+        if force_empty:
+            for p in glob.glob(os.path.join(paths.archive_dir(), "*.empty")):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
         self._r(detail=f"按月归档 {len(ranges)} 个月", months_total=len(ranges),
                 months_done=0, count=0, month_count=0)
         total, done = 0, 0
@@ -477,6 +618,7 @@ class Scraper:
                 done += 1
                 self._r(detail=f"月份 {label} 已存在，跳过", months_done=done)
                 continue
+            path = os.path.join(paths.archive_dir(), f"{label}.csv")
             self._r(detail=f"抓取月份 {label}（{since}~{until}）", current_month=label)
             q = f"{query} since:{since} until:{until}"
             ok = True
@@ -491,20 +633,31 @@ class Scraper:
                 self.api.search(q, limit=-1), on_progress,
                 f"月份 {label}：等待数据返回…")
             if isinstance(err, StopRequested):
+                self._save_partial(path, rows, f"月份 {label}")
                 raise err
             if err is not None:
                 if _is_auth_error(err):
                     raise RuntimeError(COOKIE_EXPIRED_MSG) from err
                 ok = False
+                self._save_partial(path, rows, f"月份 {label}")
                 print(f"[scraper] 月份 {label} 失败：{err}")
                 self._r(detail=f"月份 {label} 失败：{err}", current_month=None)
             if ok:
-                # 仅成功时落盘；失败不覆盖旧文件，下次重跑会重查该月
-                save_rows(rows, os.path.join(paths.archive_dir(), f"{label}.csv"))
-                total += len(rows)
+                if not rows:
+                    # 空结果分支：Cookie 失效/限流会被这里拦下；真为空才写标记
+                    await self._raise_if_blocked()
+                merged = merge_partial_rows(path, rows)
+                save_rows(merged, path)
+                clear_partial(path)
+                if merged:
+                    unmark_month_empty(label)
+                else:
+                    # 成功但确实没有数据：写标记，后续运行不再重复搜索这个月
+                    mark_month_empty(label)
+                total += len(merged)
                 done += 1
-                self._r(detail=f"月份 {label}：{len(rows)} 条", months_done=done,
-                        current_month=None, count=total, month_count=len(rows))
+                self._r(detail=f"月份 {label}：{len(merged)} 条", months_done=done,
+                        current_month=None, count=total, month_count=len(merged))
             await self._interruptible_sleep(self.delay, "请求间隔等待（防限流）")
         self._r(detail=f"按月归档完成：共 {total} 条", count=total)
         return total

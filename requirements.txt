@@ -1,7 +1,13 @@
 # 推特用户画像生成器依赖（Python 3.10+）
-twscrape>=0.20.0
+# twscrape 0.21 起请求失败改为抛异常、无可用账号时静默返回空结果；
+# 本项目的错误诊断与续跑按 0.21 的行为适配。上限用于挡住未来的破坏性改动。
+twscrape>=0.21.1,<0.22
 pandas>=2.0
-httpx>=0.24
+httpx>=0.26
 # 打包（build_exe.bat）会显式收集以下传递依赖，源码运行时也需可用
-fake_useragent>=1.0
-beautifulsoup4>=4.11
+fake_useragent>=1.4
+beautifulsoup4>=4.13
+# 可选：想更像浏览器、降低 X 风控时安装 curl 指纹后端
+#   pip install "twscrape[curl]"
+#   set TWS_HTTP_BACKEND=curl
+# 打包 exe 时若启用该后端，PyInstaller 还需收集 curl_cffi 的原生库。

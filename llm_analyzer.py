@@ -313,6 +313,8 @@ async def _chat_interruptible(base_url: str, api_key: str, model: str,
     finally:
         if not task.done():
             task.cancel()
+            # 等取消落地，避免任务悬空（退出时会刷 "Task was destroyed" 警告）
+            await asyncio.gather(task, return_exceptions=True)
 
 
 async def analyze(df, stats: dict, llm_cfg: dict, preset: str = DEFAULT_PRESET,
