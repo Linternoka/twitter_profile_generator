@@ -99,7 +99,7 @@ def collect_frames(include_archive: bool = True) -> list[pd.DataFrame]:
     for p in (recent_main_csv(), recent_replies_csv(), keyword_csv()):
         if os.path.exists(p) and os.path.getsize(p) > 0:
             try:
-                frames.append(_normalize_frame(pd.read_csv(p)))
+                frames.append(_normalize_frame(pd.read_csv(p, encoding="utf-8-sig")))
             except Exception:
                 print(f"[processor] 跳过无法读取的分片：{p}")
     # 导入的任意 CSV：out_dir 根目录下的其它 .csv（排除自身清洗结果，避免重复计数）
@@ -111,14 +111,14 @@ def collect_frames(include_archive: bool = True) -> list[pd.DataFrame]:
             continue
         if os.path.getsize(f) > 0:
             try:
-                frames.append(_normalize_frame(pd.read_csv(f)))
+                frames.append(_normalize_frame(pd.read_csv(f, encoding="utf-8-sig")))
             except Exception:
                 print(f"[processor] 跳过无法读取的分片：{f}")
     if include_archive:
         for f in sorted(glob.glob(os.path.join(paths.archive_dir(), "*.csv"))):
             if os.path.getsize(f) > 0:
                 try:
-                    frames.append(_normalize_frame(pd.read_csv(f)))
+                    frames.append(_normalize_frame(pd.read_csv(f, encoding="utf-8-sig")))
                 except Exception:
                     print(f"[processor] 跳过无法读取的分片：{f}")
     return frames

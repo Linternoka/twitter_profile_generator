@@ -1577,9 +1577,13 @@ class Handler(BaseHTTPRequestHandler):
                     if base is None or base.lower() in seen:
                         continue
                     try:
+                        text = str(content)
+                        # 用户文件可能自带 BOM；写盘统一由 utf-8-sig 加一次，先剥掉
+                        if text.startswith("\ufeff"):
+                            text = text.lstrip("\ufeff")
                         with open(os.path.join(paths.out_dir(), base), "w",
                                   encoding="utf-8-sig", newline="") as f:
-                            f.write(str(content))
+                            f.write(text)
                         seen.add(base.lower())
                         written.append(base)
                     except Exception:
@@ -2052,9 +2056,10 @@ def _acquire_lock(lock_path: str, force: bool = False):
         return None
 
 
-def serve(port: int = 8001, open_browser: bool = True, force: bool = False) -> None:
-    """启动 Web 服务；open_browser=True 时自动打开浏览器（独立软件体验）。
-    force=True 时，若已有实例在运行则强制结束它并接管运行锁。"""
+def start_server(port: int = 8001, force: bool = False):
+    """准备数据目录、拿单实例锁、创建 HTTP 服务，但不阻塞。
+    成功返回 ThreadingHTTPServer（附带 _tpg_lock / _tpg_lock_path）；失败返回 None。
+    给桌面壳（launcher）复用：服务跑在后台线程，窗口关掉再停。"""
     # 恢复用户选择的输出目录（app_settings.json），并确保目录存在
     try:
         saved_out = paths._load_settings().get("output_dir", "")
@@ -2079,7 +2084,7 @@ def serve(port: int = 8001, open_browser: bool = True, force: bool = False) -> N
         print(f"[app] 检测到已有实例在运行（PID {pid or '?'}），请勿重复启动（锁文件：{lock_path}）")
         if force:
             print("[app] 已尝试强制结束旧实例但失败，退出")
-            return
+            return None
         if _confirm_force(pid):
             print("[app] 正在强制结束旧实例…")
             if _force_kill(pid):
@@ -2088,17 +2093,14 @@ def serve(port: int = 8001, open_browser: bool = True, force: bool = False) -> N
             if lock_f:
                 print("[app] 已强制结束旧实例并接管运行锁，继续启动")
         if lock_f is None:
-            return
+            return None
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-        # 请求线程设为 daemon：Ctrl+C 退出时不被残留的半开连接阻塞
+        # 请求线程设为 daemon：退出时不被残留的半开连接阻塞
         server.daemon_threads = True
-        print(f"[app] 服务已启动 http://127.0.0.1:{port}（Ctrl+C 退出）")
-        if open_browser:
-            threading.Timer(0.6, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\n[app] 已退出")
+        server._tpg_lock = lock_f
+        server._tpg_lock_path = lock_path
+        return server
     except OSError as e:
         msg = f"[app] 启动失败：{e}（端口可能被占用）"
         print(msg)
@@ -2108,13 +2110,54 @@ def serve(port: int = 8001, open_browser: bool = True, force: bool = False) -> N
                 f.write(msg + "\n")
         except Exception:
             pass
+        try:
+            lock_f.close()
+            os.remove(lock_path)
+        except Exception:
+            pass
+        return None
+
+
+def stop_server(server) -> None:
+    """停掉 start_server 创建的服务并释放单实例锁。"""
+    if server is None:
+        return
+    try:
+        server.shutdown()
+    except Exception:
+        pass
+    try:
+        server.server_close()
+    except Exception:
+        pass
+    lock_f = getattr(server, "_tpg_lock", None)
+    lock_path = getattr(server, "_tpg_lock_path", "")
+    if lock_f:
+        try:
+            lock_f.close()
+        except Exception:
+            pass
+        try:
+            os.remove(lock_path)
+        except Exception:
+            pass
+
+
+def serve(port: int = 8001, open_browser: bool = True, force: bool = False) -> None:
+    """源码/命令行启动：阻塞式 Web 服务；open_browser=True 时自动打开浏览器。
+    桌面壳走 start_server + stop_server（见 launcher.py）。"""
+    server = start_server(port, force=force)
+    if server is None:
+        return
+    print(f"[app] 服务已启动 http://127.0.0.1:{port}（Ctrl+C 退出）")
+    if open_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[app] 已退出")
     finally:
-        if lock_f:
-            try:
-                lock_f.close()
-                os.remove(lock_path)
-            except Exception:
-                pass
+        stop_server(server)
 
 
 if __name__ == "__main__":

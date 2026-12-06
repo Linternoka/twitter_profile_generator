@@ -4,6 +4,8 @@
 twscrape>=0.21.1,<0.22
 pandas>=2.0
 httpx>=0.26
+# 桌面窗口（WebView2 原生壳）；源码运行 launcher.py 需要，打包时一并收集
+pywebview>=6.0
 # 打包（build_exe.bat）会显式收集以下传递依赖，源码运行时也需可用
 fake_useragent>=1.4
 beautifulsoup4>=4.13

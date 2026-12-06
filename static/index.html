@@ -10,16 +10,25 @@
 <div class="app">
 
   <header class="titlebar">
-    <div class="app-id">
-      <div class="app-name">
-        <strong>推特用户画像生成器</strong>
-        <span>本地运行，抓取、清洗、画像都在本机</span>
-      </div>
+    <div class="app-name">
+      <strong>推特用户画像生成器</strong>
+      <span>本地运行，抓取、清洗、画像都在本机</span>
     </div>
     <div class="titlebar-status">
       <span id="status_badge" class="badge idle">未运行</span>
       <span id="stage_txt" class="stage"></span>
       <button id="btn_docs" class="btn btn-quiet" onclick="openDocs()">工作原理</button>
+      <div class="win-controls">
+        <button class="win-btn" onclick="winMin()" title="最小化" aria-label="最小化">
+          <svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg>
+        </button>
+        <button class="win-btn" onclick="winMax()" title="最大化" aria-label="最大化">
+          <svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>
+        </button>
+        <button class="win-btn win-close" onclick="winClose()" title="关闭" aria-label="关闭">
+          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -55,285 +64,390 @@
     </nav>
 
     <main class="content" id="content">
+      <div class="page">
 
-      <section id="sec_config" class="section">
-        <header class="section-head">
-          <h2>配置</h2>
-          <p>填目标、账号与模型，然后开始任务。数据只留在这台机器上。</p>
-        </header>
+        <section id="sec_config" class="section">
+          <header class="page-head">
+            <h1>配置</h1>
+            <p>填好目标、账号和模型，然后开始任务。数据只留在这台机器上。</p>
+          </header>
 
-        <div class="panel">
-          <div class="panel-title">抓取目标</div>
-          <div class="fields">
-            <div class="field">
-              <label for="mode">提取模式</label>
-              <select id="mode">
-                <option value="user">用户（归档某用户的全部推文）</option>
-                <option value="keyword">关键词 / 标签 · 搜索抓取</option>
-              </select>
+          <h2 class="group-title">抓取</h2>
+          <div class="card">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">提取模式</div>
+                <div class="row-desc">用户模式归档某个账号的全部推文；关键词模式按词或标签搜索。</div>
+              </div>
+              <div class="row-ctrl">
+                <select id="mode">
+                  <option value="user">用户（归档某用户的全部推文）</option>
+                  <option value="keyword">关键词 / 标签 · 搜索抓取</option>
+                </select>
+              </div>
             </div>
-            <div class="field">
-              <label for="target">目标对象</label>
-              <input id="target" placeholder="用户模式填用户名（如 Zn_Cien）；关键词模式填词/标签">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">目标对象</div>
+                <div class="row-desc">用户模式填用户名，不用加 @；关键词模式填词或标签。</div>
+              </div>
+              <div class="row-ctrl">
+                <input id="target" placeholder="用户模式填用户名（如 Zn_Cien）；关键词模式填词/标签">
+              </div>
             </div>
-            <div class="field">
-              <label for="start_date">起始日期（留空自动）</label>
-              <input id="start_date" type="date">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">日期范围</div>
+                <div class="row-desc" id="date_hint">起始日期留空自动选取（用户模式=账号创建月起，关键词=2010-01-01）；结束日期留空=今天。</div>
+              </div>
+              <div class="row-ctrl">
+                <input id="start_date" type="date">
+                <span class="ctrl-sep">至</span>
+                <input id="end_date" type="date">
+              </div>
             </div>
-            <div class="field">
-              <label for="end_date">结束日期（含当天）</label>
-              <input id="end_date" type="date">
-            </div>
-            <div class="field span-2">
-              <div class="row">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">快捷范围</div>
+                <div class="row-desc">一键填入常用时间段。</div>
+              </div>
+              <div class="row-ctrl chips">
                 <button class="chip" onclick="quickDate('1y')">近 1 年</button>
                 <button class="chip" onclick="quickDate('3y')">近 3 年</button>
                 <button class="chip" onclick="quickDate('5y')">近 5 年</button>
                 <button class="chip" onclick="quickDate('all')">全部</button>
                 <button class="chip" onclick="quickDate('custom')">自定义</button>
-                <label class="check"><input type="checkbox" id="force_recent"> 强制重抓最近推文与空月份</label>
               </div>
-              <p class="hint" id="date_hint">起始日期留空自动选取：用户模式 = 账号创建月起（不早于 2010-01），关键词模式 = 2010-01-01；结束日期默认今天。</p>
-              <div id="recent_row" class="recent" style="display:none"></div>
+            </div>
+            <div class="setting" id="force_recent_row">
+              <div class="row-main">
+                <div class="row-title">强制重抓最近推文与空月份</div>
+                <div class="row-desc">忽略已有结果和空月份标记，重新抓一遍。</div>
+              </div>
+              <div class="row-ctrl">
+                <label class="switch"><input type="checkbox" id="force_recent"><span></span></label>
+              </div>
+            </div>
+            <div class="setting">
+              <div class="row-main"><div class="row-title">最近使用</div></div>
+              <div class="row-ctrl"><div id="recent_row" class="recent" style="display:none"></div></div>
             </div>
           </div>
-        </div>
 
-        <div class="panel">
-          <div class="panel-title">账号与网络</div>
-          <div class="fields">
-            <div class="field span-2">
-              <label for="cookies">Cookies · 每行一个小号</label>
-              <textarea id="cookies" rows="5" placeholder="直接填两个值：token值 ct0值&#10;或完整格式：auth_token=xxx; ct0=yyy&#10;多账号：每行一个，可加 |proxy=http://127.0.0.1:7898"></textarea>
-              <div class="hint" id="cookie_count"></div>
-              <div class="row">
-                <button id="btn_ratelimit" class="btn btn-ghost" onclick="checkRateLimit()"><span id="ratelimit_txt">检测限流状态</span></button>
-                <button id="btn_check_cookies" class="btn btn-ghost" onclick="checkAllCookies()">检查全部 Cookie</button>
-                <span id="cookie_check_result" class="hint inline"></span>
-                <span id="ratelimit_result" class="hint inline"></span>
+          <h2 class="group-title">账号与网络</h2>
+          <div class="card">
+            <div class="setting stack">
+              <div class="row-main">
+                <div class="row-title">Cookies</div>
+                <div class="row-desc">每行一个小号；支持「token 值 ct0 值」、完整 Cookie 头，行尾可用 |proxy= 指定出口。</div>
               </div>
-              <p class="hint">每行可：① 直接填「token值 ct0值」 ② 完整格式 auth_token=xxx; ct0=yyy ③ 整段 Cookie 头。行尾 |proxy= 指定独立出口，没写的走全局代理；# 开头为注释。</p>
-              <details class="help">
-                <summary>怎么获取 Cookie</summary>
-                <ol>
-                  <li>打开 <a href="https://x.com" target="_blank" rel="noopener">x.com</a> 登录小号，不要用主号。</li>
-                  <li>F12 → Application → Cookies → 选中 https://x.com。</li>
-                  <li>复制 auth_token 与 ct0 的 Value，填进上面的输入框。</li>
-                </ol>
-              </details>
+              <div class="row-ctrl wide">
+                <textarea id="cookies" rows="5" placeholder="直接填两个值：token值 ct0值&#10;或完整格式：auth_token=xxx; ct0=yyy&#10;多账号：每行一个，可加 |proxy=http://127.0.0.1:7898"></textarea>
+                <div class="hint" id="cookie_count"></div>
+                <div class="row">
+                  <button id="btn_ratelimit" class="btn btn-ghost" onclick="checkRateLimit()"><span id="ratelimit_txt">检测限流状态</span></button>
+                  <button id="btn_check_cookies" class="btn btn-ghost" onclick="checkAllCookies()">检查全部 Cookie</button>
+                  <span id="cookie_check_result" class="hint inline"></span>
+                  <span id="ratelimit_result" class="hint inline"></span>
+                </div>
+                <p class="hint">每行可：① 直接填「token 值 ct0 值」 ② 完整格式 auth_token=xxx; ct0=yyy ③ 整段 Cookie 头。没写 |proxy= 的账号走全局代理；# 开头为注释。</p>
+                <details class="help">
+                  <summary>怎么获取 Cookie</summary>
+                  <ol>
+                    <li>打开 <a href="https://x.com" target="_blank" rel="noopener">x.com</a> 登录小号，不要用主号。</li>
+                    <li>F12 → Application → Cookies → 选中 https://x.com。</li>
+                    <li>复制 auth_token 与 ct0 的 Value，填进上面的输入框。</li>
+                  </ol>
+                </details>
+              </div>
             </div>
-            <div class="field">
-              <label for="proxy">全局代理（可选）</label>
-              <input id="proxy" placeholder="如 http://127.0.0.1:7897 · 默认自动探测">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">全局代理</div>
+                <div class="row-desc">留空自动探测本机 Clash / v2rayN 的端口。</div>
+              </div>
+              <div class="row-ctrl">
+                <input id="proxy" class="wide" placeholder="如 http://127.0.0.1:7897">
+              </div>
             </div>
-            <div class="field">
-              <label for="delay">请求间隔（秒 · 防限流）</label>
-              <input id="delay" type="number" value="2" min="0" step="0.5">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">请求间隔</div>
+                <div class="row-desc">每次请求之间的等待秒数，调大可减少限流。</div>
+              </div>
+              <div class="row-ctrl">
+                <input id="delay" type="number" value="2" min="0" step="0.5" class="narrow">
+                <span class="ctrl-sep">秒</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="panel">
-          <div class="panel-title">画像模型</div>
-          <div class="fields">
-            <div class="field">
-              <label for="preset">画像预设</label>
-              <select id="preset">
-                <option value="acg">ACG 从业者（剧本家/画师/声优/官方号）</option>
-                <option value="general">通用个人用户</option>
-                <option value="brand">品牌 / 企业 / 官方账号</option>
-                <option value="creator">内容创作者（VTuber/主播/博主）</option>
-                <option value="expert">专家 / 学者 / 意见领袖</option>
-              </select>
-              <p class="hint" id="preset_hint">ACG 预设侧重：身份定位、作品与创作产出、创作风格、职业活动与业界关系等。</p>
+          <h2 class="group-title">画像模型</h2>
+          <div class="card">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">画像预设</div>
+                <div class="row-desc" id="preset_hint">ACG 预设侧重：身份定位、作品与创作产出、创作风格、职业活动与业界关系等。</div>
+              </div>
+              <div class="row-ctrl">
+                <select id="preset">
+                  <option value="acg">ACG 从业者（剧本家/画师/声优/官方号）</option>
+                  <option value="general">通用个人用户</option>
+                  <option value="brand">品牌 / 企业 / 官方账号</option>
+                  <option value="creator">内容创作者（VTuber/主播/博主）</option>
+                  <option value="expert">专家 / 学者 / 意见领袖</option>
+                </select>
+              </div>
             </div>
-            <div class="field">
-              <label for="llm_base_url">LLM API Base URL（OpenAI 兼容）</label>
-              <input id="llm_base_url" value="https://api.deepseek.com/v1" placeholder="https://api.deepseek.com/v1">
-              <p class="hint">OpenAI / DeepSeek / 通义 / Ollama（http://localhost:11434/v1）等。</p>
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">API Base URL</div>
+                <div class="row-desc">任意 OpenAI 兼容接口：OpenAI、DeepSeek、通义、Ollama 等。</div>
+              </div>
+              <div class="row-ctrl">
+                <input id="llm_base_url" class="wide" value="https://api.deepseek.com/v1" placeholder="https://api.deepseek.com/v1">
+              </div>
             </div>
-            <div class="field">
-              <label for="llm_api_key">LLM API Key</label>
-              <input id="llm_api_key" type="password" placeholder="sk-...">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">API Key</div>
+                <div class="row-desc">只保存在本机，不回传明文。</div>
+              </div>
+              <div class="row-ctrl">
+                <input id="llm_api_key" type="password" class="wide" placeholder="sk-...">
+              </div>
             </div>
-            <div class="field">
-              <label for="llm_model">模型名</label>
-              <div class="row">
-                <input id="llm_model" list="llm_model_list" value="deepseek-chat" placeholder="deepseek-chat / gpt-4o-mini" class="grow">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">模型名</div>
+                <div class="row-desc">可手动填写，也可以从接口拉取列表。</div>
+              </div>
+              <div class="row-ctrl">
+                <input id="llm_model" list="llm_model_list" value="deepseek-chat" placeholder="deepseek-chat / gpt-4o-mini">
                 <datalist id="llm_model_list"></datalist>
                 <button id="btn_refresh_models" class="btn btn-ghost" onclick="refreshModels()">刷新模型</button>
                 <button id="btn_test_llm" class="btn btn-ghost" onclick="testLLM()">测试</button>
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="panel">
-          <div class="panel-title">运行与存储</div>
-          <div class="fields">
-            <div class="field">
-              <label for="action">操作</label>
-              <select id="action">
-                <option value="full">完整流程（抓取 + 清洗 + LLM 总结）</option>
-                <option value="scrape">仅抓取（清洗统计 · 不调 LLM）</option>
-                <option value="import">导入数据（已有 CSV · 无需抓取）</option>
-                <option value="analyze">仅 LLM 总结（需已有数据）</option>
-              </select>
-              <p class="hint" id="action_hint">完整流程：抓取 → 清洗 → LLM 画像；不填 API Key 时自动跳过画像。</p>
+          <h2 class="group-title">运行与存储</h2>
+          <div class="card">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">操作</div>
+                <div class="row-desc" id="action_hint">完整流程：抓取 → 清洗 → LLM 画像；不填 API Key 时自动跳过画像。</div>
+              </div>
+              <div class="row-ctrl">
+                <select id="action">
+                  <option value="full">完整流程（抓取 + 清洗 + LLM 总结）</option>
+                  <option value="scrape">仅抓取（清洗统计 · 不调 LLM）</option>
+                  <option value="import">导入数据（已有 CSV · 无需抓取）</option>
+                  <option value="analyze">仅 LLM 总结（需已有数据）</option>
+                </select>
+              </div>
             </div>
-            <div class="field">
-              <label for="cfg_profile">配置文件</label>
-              <select id="cfg_profile">
-                <option value="default">默认 (user_config.json)</option>
-              </select>
-              <div class="row">
+            <div class="setting stack">
+              <div class="row-main">
+                <div class="row-title">配置文件</div>
+                <div class="row-desc">切换后自动载入对应表单；保存写入当前所选。</div>
+              </div>
+              <div class="row-ctrl wide">
+                <select id="cfg_profile">
+                  <option value="default">默认 (user_config.json)</option>
+                </select>
                 <button id="btn_save_as" class="btn btn-ghost" onclick="saveAsConfig()">另存为</button>
                 <button id="btn_rename_cfg" class="btn btn-ghost" onclick="renameConfig()">重命名</button>
-                <button id="btn_del_cfg" class="btn btn-ghost danger" onclick="deleteConfig()">删除</button>
+                <button id="btn_del_cfg" class="btn btn-ghost" onclick="deleteConfig()">删除</button>
                 <button id="btn_refresh_cfgs" class="btn btn-ghost" onclick="refreshConfigs()">刷新</button>
               </div>
-              <p class="hint">切换配置自动载入表单；「保存配置」写入当前所选。</p>
             </div>
-            <div class="field span-2" id="import_row" style="display:none">
-              <label for="import_files">选择要导入的 CSV（可多选）</label>
-              <div class="row">
-                <input type="file" id="import_files" accept=".csv" multiple class="file-hidden">
-                <label for="import_files" class="btn btn-ghost">选择 CSV</label>
-                <span class="hint" id="import_file_names">未选择文件</span>
-                <button id="btn_import" class="btn btn-primary" onclick="doImport()">导入并清洗</button>
+            <div class="setting stack" id="import_row" style="display:none">
+              <div class="row-main">
+                <div class="row-title">导入 CSV</div>
+                <div class="row-desc">写入当前目标的任务目录，自动清洗去重并生成统计。</div>
               </div>
-              <p class="hint">导入的 CSV 会写入当前目标的任务目录，自动清洗去重并生成统计。</p>
+              <div class="row-ctrl wide">
+                <div class="row">
+                  <input type="file" id="import_files" accept=".csv" multiple class="file-hidden">
+                  <label for="import_files" class="btn btn-ghost">选择 CSV</label>
+                  <span class="hint" id="import_file_names">未选择文件</span>
+                  <button id="btn_import" class="btn btn-primary" onclick="doImport()">导入并清洗</button>
+                </div>
+              </div>
             </div>
-            <div class="field span-2">
-              <label for="output_dir">输出目录</label>
-              <div class="row">
-                <input id="output_dir" class="grow" placeholder="默认：数据目录/output">
-                <button id="btn_pick_outdir" class="btn btn-ghost" onclick="pickOutputDir()">选择</button>
-                <button class="chip" onclick="openDataDir('out')">打开输出目录</button>
-                <button id="btn_reset_outdir" class="chip" onclick="resetOutputDir()">恢复默认</button>
+            <div class="setting stack">
+              <div class="row-main">
+                <div class="row-title">输出目录</div>
+                <div class="row-desc" id="outdir_hint">当前：默认（数据目录/output）</div>
               </div>
-              <p class="hint" id="outdir_hint">当前：默认（数据目录/output）</p>
+              <div class="row-ctrl wide">
+                <input id="output_dir" placeholder="默认：数据目录/output">
+                <div class="row">
+                  <button id="btn_pick_outdir" class="btn btn-ghost" onclick="pickOutputDir()">选择</button>
+                  <button class="btn btn-ghost" onclick="openDataDir('out')">打开输出目录</button>
+                  <button id="btn_reset_outdir" class="btn btn-ghost" onclick="resetOutputDir()">恢复默认</button>
+                </div>
+              </div>
             </div>
-            <div class="field span-2">
-              <label for="data_dir">数据目录（隐私数据统一存放）</label>
-              <div class="row">
-                <input id="data_dir" class="grow" readonly placeholder="~/TwitterProfileGenerator">
-                <button class="chip" onclick="openDataDir('data')">打开数据目录</button>
+            <div class="setting stack">
+              <div class="row-main">
+                <div class="row-title">数据目录</div>
+                <div class="row-desc">Cookie、API Key、账号库与抓取结果都在这里，与程序目录分开。</div>
               </div>
-              <p class="hint">Cookie、API Key、账号库与抓取结果都在这里，与程序目录分开。</p>
+              <div class="row-ctrl wide">
+                <input id="data_dir" readonly placeholder="~/TwitterProfileGenerator">
+                <div class="row">
+                  <button class="btn btn-ghost" onclick="openDataDir('data')">打开数据目录</button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="actionbar">
-          <div class="actionbar-side">
-            <label class="check"><input type="checkbox" id="keep_awake" checked> 防休眠</label>
-            <label class="check"><input type="checkbox" id="auto_shutdown"> 自动关机</label>
-            <label class="check"><input type="checkbox" id="notify" checked> 完成通知</label>
+          <h2 class="group-title">行为</h2>
+          <div class="card">
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">防休眠</div>
+                <div class="row-desc">任务运行期间系统不休眠，允许正常息屏。</div>
+              </div>
+              <div class="row-ctrl">
+                <label class="switch"><input type="checkbox" id="keep_awake" checked><span></span></label>
+              </div>
+            </div>
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">自动关机</div>
+                <div class="row-desc">任务成功后 60 秒关机，界面里可以取消。</div>
+              </div>
+              <div class="row-ctrl">
+                <label class="switch"><input type="checkbox" id="auto_shutdown"><span></span></label>
+              </div>
+            </div>
+            <div class="setting">
+              <div class="row-main">
+                <div class="row-title">完成通知</div>
+                <div class="row-desc">任务完成或失败时弹一条系统通知。</div>
+              </div>
+              <div class="row-ctrl">
+                <label class="switch"><input type="checkbox" id="notify" checked><span></span></label>
+              </div>
+            </div>
           </div>
-          <div class="actionbar-main">
+
+          <div class="actionbar">
             <button id="btn_test_scrape" class="btn btn-ghost" onclick="testScrape()">快速测试</button>
             <button id="btn_save_cfg" class="btn btn-ghost" onclick="saveConfig()">保存配置</button>
-            <button id="btn_clear_cfg" class="btn btn-ghost danger" onclick="clearConfig()">重置配置</button>
-            <button id="btn_stop" class="btn btn-ghost danger" onclick="stop()" disabled><span id="stop_txt">停止</span></button>
+            <button id="btn_clear_cfg" class="btn btn-ghost" onclick="clearConfig()">重置配置</button>
+            <button id="btn_stop" class="btn btn-ghost" onclick="stop()" disabled><span id="stop_txt">停止</span></button>
             <button id="btn_start" class="btn btn-primary" onclick="start()"><span id="btn_start_txt">开始生成</span></button>
           </div>
-        </div>
-        <p class="hint action-note">防休眠：任务运行期间系统不休眠，可正常息屏。自动关机：任务成功后 60 秒内关机，界面可取消。</p>
-        <div id="err"></div>
-        <div id="error_panel" class="error-panel" style="display:none">
-          <div class="ep-cat" id="ep_cat"></div>
-          <div class="ep-guide" id="ep_guide"></div>
-          <div class="ep-llm" id="ep_llm"></div>
-        </div>
-      </section>
-
-      <section id="sec_progress" class="section">
-        <header class="section-head">
-          <h2>进度</h2>
-          <p>抓取、清洗、画像三个阶段的状态与剩余工作量。</p>
-        </header>
-
-        <div id="waiting_banner" class="waiting" style="display:none">
-          <span class="spinner" aria-hidden="true"></span>
-          <span id="waiting_txt"></span>
-        </div>
-
-        <div class="steps">
-          <div class="step wait" id="st_scrape">
-            <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h5M13 12h7M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="11" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></span>
-            <span class="step-label">抓取推文</span>
-            <span class="step-state"></span>
+          <div id="err"></div>
+          <div id="error_panel" class="error-panel" style="display:none">
+            <div class="ep-cat" id="ep_cat"></div>
+            <div class="ep-guide" id="ep_guide"></div>
+            <div class="ep-llm" id="ep_llm"></div>
           </div>
-          <div class="step wait" id="st_process">
-            <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16"/><path d="M8 3v4M12 8v4M16 13v4"/></svg></span>
-            <span class="step-label">清洗统计</span>
-            <span class="step-state"></span>
+        </section>
+
+        <section id="sec_progress" class="section">
+          <header class="page-head">
+            <h1>进度</h1>
+            <p>抓取、清洗、画像三个阶段的状态与剩余工作量。</p>
+          </header>
+
+          <div id="waiting_banner" class="waiting" style="display:none">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="waiting_txt"></span>
           </div>
-          <div class="step wait" id="st_analyze">
-            <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="2.7"/><path d="M7 17.4c1-1.9 2.7-2.9 5-2.9s4 1 5 2.9"/></svg></span>
-            <span class="step-label">LLM 总结</span>
-            <span class="step-state"></span>
+
+          <div class="steps">
+            <div class="step wait" id="st_scrape">
+              <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h5M13 12h7M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="11" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></span>
+              <span class="step-label">抓取推文</span>
+              <span class="step-state"></span>
+            </div>
+            <div class="step wait" id="st_process">
+              <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16"/><path d="M8 3v4M12 8v4M16 13v4"/></svg></span>
+              <span class="step-label">清洗统计</span>
+              <span class="step-state"></span>
+            </div>
+            <div class="step wait" id="st_analyze">
+              <span class="step-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="2.7"/><path d="M7 17.4c1-1.9 2.7-2.9 5-2.9s4 1 5 2.9"/></svg></span>
+              <span class="step-label">LLM 总结</span>
+              <span class="step-state"></span>
+            </div>
           </div>
-        </div>
 
-        <div class="overall">
-          <div class="track"><i id="p_overall"></i></div>
-          <span id="p_pct" class="pct">0%</span>
-        </div>
+          <div class="overall">
+            <div class="track"><i id="p_overall"></i></div>
+            <span id="p_pct" class="pct">0%</span>
+          </div>
 
-        <div class="detail">
-          <div class="prow"><span class="k">任务</span><span class="v" id="p_task">—</span><span class="n" id="p_elapsed">—</span></div>
-          <div class="prow" id="p_archive_row" style="display:none"><span class="k">已保存</span><span class="v" id="p_archive">—</span></div>
-          <div class="prow"><span class="k">阶段</span><span class="v" id="p_stage">—</span><span class="n" id="p_remaining">—</span></div>
-          <div class="prow"><span class="k">详情</span><span class="v" id="p_detail">—</span></div>
-          <div class="prow"><span class="k">按月归档</span><span class="v"><div class="track"><i id="p_bar"></i></div></span><span class="n" id="p_months">0/0</span></div>
-          <div class="prow"><span class="k">抓取条数</span><span class="v" id="p_count">0</span><span class="n" id="p_month_count"></span></div>
-          <div class="prow"><span class="k">清洗</span><span class="v" id="p_clean">—</span></div>
-          <div class="prow"><span class="k">LLM 分析</span><span class="v"><div class="track"><i id="p_llm"></i></div></span><span class="n" id="p_batch">0/0</span></div>
-          <div class="prow"><span class="k">电源</span><span class="v" id="p_power">—</span></div>
-          <div class="prow" id="p_shutdown_row" style="display:none"><span class="k">关机</span><span class="v" id="p_shutdown">—</span><button id="btn_cancel_shutdown" class="btn btn-quiet" onclick="cancelShutdown()">取消关机</button></div>
-        </div>
-      </section>
+          <div class="detail">
+            <div class="prow"><span class="k">任务</span><span class="v" id="p_task">—</span><span class="n" id="p_elapsed">—</span></div>
+            <div class="prow" id="p_archive_row" style="display:none"><span class="k">已保存</span><span class="v" id="p_archive">—</span></div>
+            <div class="prow"><span class="k">阶段</span><span class="v" id="p_stage">—</span><span class="n" id="p_remaining">—</span></div>
+            <div class="prow"><span class="k">详情</span><span class="v" id="p_detail">—</span></div>
+            <div class="prow"><span class="k">按月归档</span><span class="v"><div class="track"><i id="p_bar"></i></div></span><span class="n" id="p_months">0/0</span></div>
+            <div class="prow"><span class="k">抓取条数</span><span class="v" id="p_count">0</span><span class="n" id="p_month_count"></span></div>
+            <div class="prow"><span class="k">清洗</span><span class="v" id="p_clean">—</span></div>
+            <div class="prow"><span class="k">LLM 分析</span><span class="v"><div class="track"><i id="p_llm"></i></div></span><span class="n" id="p_batch">0/0</span></div>
+            <div class="prow"><span class="k">电源</span><span class="v" id="p_power">—</span></div>
+            <div class="prow" id="p_shutdown_row" style="display:none"><span class="k">关机</span><span class="v" id="p_shutdown">—</span><button id="btn_cancel_shutdown" class="btn btn-quiet" onclick="cancelShutdown()">取消关机</button></div>
+          </div>
+        </section>
 
-      <section id="sec_stats" class="section">
-        <header class="section-head">
-          <h2>统计</h2>
-          <p>清洗后的推文总量、互动与内容分布。</p>
-        </header>
-        <div id="stats_empty" class="empty">还没有统计数据。跑一次任务后显示推文量、互动和分布。</div>
-        <div id="stats" class="stat-grid" style="display:none"></div>
-      </section>
+        <section id="sec_stats" class="section">
+          <header class="page-head">
+            <h1>统计</h1>
+            <p>清洗后的推文总量、互动与内容分布。</p>
+          </header>
+          <div id="stats_empty" class="empty">还没有统计数据。跑一次任务后显示推文量、互动和分布。</div>
+          <div id="stats" class="stat-grid" style="display:none"></div>
+        </section>
 
-      <section id="sec_profile" class="section">
-        <header class="section-head">
-          <h2>画像</h2>
-          <p>按所选预设生成的 Markdown 画像，可单独下载或复制。</p>
-        </header>
-        <div class="toolbar">
-          <button id="dl_csv" class="btn btn-ghost" onclick="downloadCsv()" disabled>下载清洗 CSV</button>
-          <button id="dl_md" class="btn btn-ghost" onclick="downloadMd()" disabled>下载画像 MD</button>
-          <button id="dl_digest" class="btn btn-ghost" onclick="downloadDigest()" disabled>下载简约整理</button>
-          <button id="dl_zip" class="btn btn-ghost" onclick="downloadZip()" disabled>打包下载</button>
-          <button id="btn_copy_profile" class="btn btn-ghost" onclick="copyProfile()" disabled>复制画像</button>
-        </div>
-        <div id="profile_empty" class="empty">运行后由 LLM 按所选预设生成画像。</div>
-        <article id="profile" style="display:none"></article>
-      </section>
+        <section id="sec_profile" class="section">
+          <header class="page-head">
+            <h1>画像</h1>
+            <p>按所选预设生成的 Markdown 画像，可单独下载或复制。</p>
+          </header>
+          <div class="toolbar">
+            <button id="dl_csv" class="btn btn-ghost" onclick="downloadCsv()" disabled>下载清洗 CSV</button>
+            <button id="dl_md" class="btn btn-ghost" onclick="downloadMd()" disabled>下载画像 MD</button>
+            <button id="dl_digest" class="btn btn-ghost" onclick="downloadDigest()" disabled>下载简约整理</button>
+            <button id="dl_zip" class="btn btn-ghost" onclick="downloadZip()" disabled>打包下载</button>
+            <button id="btn_copy_profile" class="btn btn-ghost" onclick="copyProfile()" disabled>复制画像</button>
+          </div>
+          <div id="profile_empty" class="empty">运行后由 LLM 按所选预设生成画像。</div>
+          <article id="profile" class="card" style="display:none"></article>
+        </section>
 
-      <section id="sec_log" class="section">
-        <header class="section-head">
-          <h2>日志</h2>
-          <p>本次任务的事件记录，可导出为文本。</p>
-        </header>
-        <div class="toolbar"><button class="chip" onclick="exportLog()">导出日志</button></div>
-        <div id="event_log" class="log">暂无事件</div>
-      </section>
+        <section id="sec_log" class="section">
+          <header class="page-head">
+            <h1>日志</h1>
+            <p>本次任务的事件记录，可导出为文本。</p>
+          </header>
+          <div class="toolbar"><button class="chip" onclick="exportLog()">导出日志</button></div>
+          <div id="event_log" class="log">暂无事件</div>
+        </section>
 
+      </div>
     </main>
   </div>
 </div>
+<div class="resize-handles" aria-hidden="true">
+  <div class="rz rz-n" data-edge="n"></div>
+  <div class="rz rz-s" data-edge="s"></div>
+  <div class="rz rz-w" data-edge="w"></div>
+  <div class="rz rz-e" data-edge="e"></div>
+  <div class="rz rz-nw" data-edge="nw"></div>
+  <div class="rz rz-ne" data-edge="ne"></div>
+  <div class="rz rz-sw" data-edge="sw"></div>
+  <div class="rz rz-se" data-edge="se"></div>
+</div>
 <script>
+
 
 const $=id=>document.getElementById(id);
 let resultData=null;
@@ -569,7 +683,7 @@ function presetChanged(){
 function modeChanged(){
   const m=$("mode").value;
   $("target").placeholder = m==="user" ? "用户模式填用户名（如 Zn_Cien）" : "关键词模式填词/标签";
-  const fc=$("force_recent").closest("label");
+  const fc=$("force_recent").closest(".setting");
   if(fc)fc.style.display = m==="user" ? "" : "none";   // 强制重抓最近推文仅用户模式有意义
 }
 // 操作选择联动
@@ -752,7 +866,10 @@ async function checkAllCookies(){
   finally{btn.disabled=false; btn.innerHTML=old;}
 }
 // 打包下载全部结果（zip）
-function downloadZip(){ if(resultData) location.href="/dl?f=zip"; }
+function downloadZip(){
+  const f=(resultData&&resultData.files)||{};
+  if(f.clean_csv||f.digest_txt||resultData.profile) location.href="/dl?f=zip";
+}
 // 一键复制画像到剪贴板
 async function copyProfile(){
   if(!resultData||!resultData.profile){return;}
@@ -797,9 +914,11 @@ async function loadRecent(){
     const r=await fetch("/api/recent?t="+Date.now()); const j=await r.json();
     const arr=j.recent||[];
     const row=$("recent_row");
-    if(!arr.length){row.style.display="none";return;}
+    const wrap=row.closest(".setting");
+    if(!arr.length){if(wrap)wrap.style.display="none";row.style.display="none";return;}
+    if(wrap)wrap.style.display="";
     row.style.display="";
-    row.innerHTML='<span class="hint" style="display:inline-block;margin:0 8px 0 0">最近使用：</span>'+
+    row.innerHTML=
       arr.map(e=>'<button class="chip" style="margin:2px" onclick="useRecent(this)" data-mode="'+escapeHtml(e.mode)+'" data-target="'+escapeHtml(e.target)+'" data-preset="'+escapeHtml(e.preset||'')+'">'+(e.mode==="keyword"?"#":"@")+escapeHtml(e.target)+' <span style="opacity:.6">'+escapeHtml(e.at||"")+'</span></button>').join("");
   }catch(e){}
 }
@@ -995,7 +1114,6 @@ function renderSteps(s){
 let pollTimer=null;
 let eventBuf=[];          // 前端累积事件（后端按 events_since 增量返回）
 let eventSeq=0;
-let lastResultFetch=0;
 const POLL_RUNNING=1500, POLL_WAITING=3000, POLL_IDLE=6000, POLL_HIDDEN=15000;
 async function poll(){
   if(pollTimer){clearTimeout(pollTimer);pollTimer=null;}
@@ -1097,11 +1215,7 @@ async function poll(){
     // 错误诊断面板仅在出错状态展示，避免任务重跑后残留旧错误提示
     renderErrorInfo(s.status==="error"?s.error_info:null);
     if(s.result_exists){
-      // 结果文件可能较大，节流到 5 秒读一次，避免轮询时反复解析
-      if(Date.now()-lastResultFetch>5000){
-        lastResultFetch=Date.now();
-        loadResult(s.started_at);   // 传入任务开始时间，过滤旧任务的过期结果
-      }
+      loadResult(s.started_at);   // 传入任务开始时间，过滤旧任务的过期结果
     }else if(resultVisible||lastResultSig){
       lastResultSig=""; showResultEmpty();
     }
@@ -1146,14 +1260,16 @@ async function loadResult(runningStartedAt){
   ];
   $("stats").innerHTML=cards.map(c=>'<div class="c"><div class="k">'+escapeHtml(c[0])+'</div><div class="v">'+escapeHtml(c[1])+'</div></div>').join("");
   const hasProfile=!!resultData.profile;
+  const rfiles=resultData.files||{};
   $("profile").style.display=hasProfile?"":"none";
   $("profile_empty").style.display=hasProfile?"none":"";
   if(hasProfile)$("profile").innerHTML=md(resultData.profile);
   else $("profile_empty").textContent="本操作未生成 LLM 画像：可切换「仅 LLM 总结」在已有数据上生成（需 API Key）。";
-  $("dl_csv").disabled=false; $("dl_digest").disabled=false;
-  $("dl_md").disabled=!resultData.profile;
-  $("dl_zip").disabled=false;
-  $("btn_copy_profile").disabled=!resultData.profile;
+  $("dl_csv").disabled=!rfiles.clean_csv;
+  $("dl_digest").disabled=!rfiles.digest_txt;
+  $("dl_md").disabled=!hasProfile;
+  $("dl_zip").disabled=!(rfiles.clean_csv||rfiles.digest_txt||hasProfile);
+  $("btn_copy_profile").disabled=!hasProfile;
   }catch(e){}   // 网络抖动/服务重启时静默，等下一轮 poll 重试
 }
 function md(t){
@@ -1219,6 +1335,60 @@ function downloadDigest(){ if(resultData&&resultData.files&&resultData.files.dig
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) poll(); });
   poll();
 })();
+
+// 原生窗口：隐藏系统标题栏后，右上角按钮接管最小化/最大化/关闭
+if(new URLSearchParams(location.search).get("shell")==="native") document.body.classList.add("native");
+window.addEventListener("pywebviewready", ()=>document.body.classList.add("native"));
+if(window.pywebview) document.body.classList.add("native");
+function winMin(){ try{ window.pywebview.api.minimize(); }catch(e){} }
+function winMax(){ try{ window.pywebview.api.toggle_maximize(); }catch(e){} }
+function winClose(){ try{ window.pywebview.api.close_window(); }catch(e){} }
+
+// 标题栏拖动：用屏幕坐标直接 SetWindowPos，避免高 DPI 下 pywebview 自带拖拽偏快
+(function(){
+  const bar=document.querySelector(".titlebar");
+  if(!bar) return;
+  bar.addEventListener("mousedown",ev=>{
+    if(ev.button!==0) return;
+    if(ev.target.closest("button,a,input,select,textarea,label")) return;
+    if(!(window.pywebview&&window.pywebview.api&&window.pywebview.api.drag_start)) return;
+    const api=window.pywebview.api;
+    api.drag_start(ev.screenX,ev.screenY);
+    const move=e=>{ api.drag_move(e.screenX,e.screenY); };
+    const up=()=>{
+      window.removeEventListener("mousemove",move);
+      window.removeEventListener("mouseup",up);
+      api.drag_end();
+    };
+    window.addEventListener("mousemove",move);
+    window.addEventListener("mouseup",up);
+    ev.preventDefault();
+  });
+})();
+
+// 边缘缩放：无边框窗口没有系统边框，用热区 + SetWindowPos 改尺寸
+(function(){
+  const handles=document.querySelectorAll(".rz");
+  if(!handles.length) return;
+  handles.forEach(el=>{
+    el.addEventListener("mousedown",ev=>{
+      if(ev.button!==0) return;
+      const api=window.pywebview&&window.pywebview.api;
+      if(!api||!api.resize_start) return;
+      api.resize_start(el.dataset.edge,ev.screenX,ev.screenY);
+      const move=e=>{ api.resize_move(e.screenX,e.screenY); };
+      const up=()=>{
+        window.removeEventListener("mousemove",move);
+        window.removeEventListener("mouseup",up);
+        api.resize_end();
+      };
+      window.addEventListener("mousemove",move);
+      window.addEventListener("mouseup",up);
+      ev.preventDefault();
+    });
+  });
+})();
+
 
 </script>
 </body>

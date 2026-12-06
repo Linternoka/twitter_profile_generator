@@ -3,7 +3,8 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = [('static', 'static')]
 binaries = []
-hiddenimports = ['bs4']
+hiddenimports = ['bs4', 'clr', 'webview.platforms.winforms',
+                 'webview.platforms.edgechromium', 'webview.platforms.win32']
 tmp_ret = collect_all('twscrape')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('fake_useragent')
@@ -19,7 +20,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=['torch', 'torchvision', 'scipy', 'networkx', 'sympy',
+              'sklearn', 'matplotlib', 'IPython', 'notebook', 'tensorboard'],
     noarchive=False,
     optimize=0,
 )

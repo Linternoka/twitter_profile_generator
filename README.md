@@ -17,11 +17,14 @@
 
 ```bash
 pip install -r requirements.txt
-python app.py            # 默认端口 8001
+python launcher.py       # 原生窗口（WebView2），默认端口 8001
+python app.py            # 或浏览器版：自动打开 http://127.0.0.1:8001
 python app.py 8080       # 指定端口
 ```
 
-浏览器打开 <http://127.0.0.1:8001>。
+`launcher.py` 会打开 WebView2 原生窗口；用 `app.py` 时浏览器打开 <http://127.0.0.1:8001>。
+
+打包版是单文件 exe，双击后以 WebView2 原生窗口运行，不经过浏览器；Windows 10/11 一般自带 WebView2 Runtime，缺失时退回升级提示或浏览器模式。
 
 具体使用方法见 [使用指南](docs/使用指南.md)；完整原理见 [`static/工作原理.md`](static/工作原理.md)。
 

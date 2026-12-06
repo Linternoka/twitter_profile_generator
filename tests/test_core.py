@@ -161,6 +161,27 @@ def test_collect_imported_csv():
         paths.set_task_key("")
 
 
+def test_bom_imported_csv():
+    """带 BOM 的导入 CSV（写盘后又加一层）也应被正确读取，不能悄悄丢行。"""
+    import paths
+    paths.set_task_key("_unittest_bom")
+    try:
+        os.makedirs(paths.out_dir(), exist_ok=True)
+        p = os.path.join(paths.out_dir(), "bom_import.csv")
+        text = "\ufeffDate,Link,Content\n2025-01-01T00:00:00+00:00,https://x.com/bom/1,一条\n"
+        with open(p, "w", encoding="utf-8-sig", newline="") as f:
+            f.write(text)   # 文件里实际有两个 BOM
+        frames = processor.collect_frames(include_archive=False)
+        total = sum(len(f) for f in frames)
+        check("带 BOM 的导入 CSV 不丢行", total >= 1)
+    finally:
+        import shutil
+        d = os.path.join(paths.output_root(), "_unittest_bom")
+        if os.path.isdir(d):
+            shutil.rmtree(d, ignore_errors=True)
+        paths.set_task_key("")
+
+
 def test_sanitize_profile():
     """配置文件名校验：防路径逃逸。"""
     import app
@@ -534,6 +555,7 @@ if __name__ == "__main__":
     test_fmt_stats_preset()
     test_digest()
     test_collect_imported_csv()
+    test_bom_imported_csv()
     test_sanitize_profile()
     test_request_limits()
     test_import_filename_safety()
