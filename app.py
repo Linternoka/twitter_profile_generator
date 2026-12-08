@@ -507,9 +507,11 @@ def _safe_import_filename(name) -> str | None:
     if canonical.lower() in _RESERVED_CSV:
         return None
     stem = canonical[:-4].rstrip(" .").upper()
-    if stem in {"CON", "PRN", "AUX", "NUL"} or stem.startswith(("COM", "LPT")) and stem[3:].isdigit():
+    if stem in {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} or stem.startswith(("COM", "LPT")) and stem[3:].isdigit():
         return None
-    return base
+    # 返回规范化后的名字：Windows 写盘会剥掉尾随点/空格，若返回原名，
+    # 去重判断与实际落盘文件名不一致（"A.csv" 与 "A.csv." 会互相覆盖）
+    return canonical
 
 
 # ------------------------------ 旧数据迁移（程序目录 → 用户数据目录） ------------------------------
@@ -1946,7 +1948,9 @@ def _pid_alive(pid: int) -> bool:
     """检查进程是否存活。无法判断（如权限不足）时保守视为存活，避免误抢占单实例锁。"""
     if os.name == "nt":
         try:
-            k32 = ctypes.windll.kernel32
+            # use_last_error=True 让 ctypes 在每次调用后把错误码存入线程私有槽，
+            # 用 ctypes.get_last_error() 读取；直接调 kernel32.GetLastError() 不可靠
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
             # 显式声明签名：默认 restype 是 c_int，64 位下会把 HANDLE 截断为
             # 32 位（句柄高位丢失 → 误判/CloseHandle 错误句柄）
             k32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
@@ -1959,7 +1963,7 @@ def _pid_alive(pid: int) -> bool:
             h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
             if not h:
                 # ERROR_INVALID_PARAMETER(87)=进程不存在；其余（如 ACCESS_DENIED=5）保守视为存活
-                return k32.GetLastError() != 87
+                return ctypes.get_last_error() != 87
             try:
                 code = ctypes.c_ulong()
                 if not k32.GetExitCodeProcess(h, ctypes.byref(code)):
@@ -2161,6 +2165,10 @@ def serve(port: int = 8001, open_browser: bool = True, force: bool = False) -> N
 
 
 if __name__ == "__main__":
+    # python app.py 时把自身登记为 "app" 模块：否则 scraper/llm_analyzer 的
+    # `from app import StopRequested` 会二次加载本文件，产生不同的异常类
+    # （停止被误报成错误）并在任务启动时重置 progress.json。
+    sys.modules.setdefault("app", sys.modules[__name__])
     _port = 8001
     _force = False
     for _a in sys.argv[1:]:

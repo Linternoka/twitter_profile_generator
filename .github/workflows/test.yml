@@ -5,6 +5,10 @@ on:
     branches: [master]
   pull_request:
 
+# 最小权限：测试只需读代码，显式声明避免沿用仓库默认的宽 GITHUB_TOKEN 权限
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,6 +17,8 @@ jobs:
       matrix:
         python-version: ["3.10", "3.12"]
     steps:
+      # 供应链加固建议（未实施）：把下面两个 action 钉到官方 commit SHA 而非可变 tag
+      # （@v4/@v5 被劫持即在 CI 执行第三方代码）。本轮离线无法核实官方 SHA，保留 tag 待联网后钉。
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:

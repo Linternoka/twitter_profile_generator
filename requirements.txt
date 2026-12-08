@@ -2,13 +2,15 @@
 # twscrape 0.21 起请求失败改为抛异常、无可用账号时静默返回空结果；
 # 本项目的错误诊断与续跑按 0.21 的行为适配。上限用于挡住未来的破坏性改动。
 twscrape>=0.21.1,<0.22
-pandas>=2.0
-httpx>=0.26
+# 上限按本地实测版本（2026-12-08：pandas 3.0.5 / httpx 0.28.1 / pywebview 6.2.1 /
+# fake_useragent 2.2.0 / bs4 4.15.0）的下一个破坏性边界保守设定，新版发布后需复核
+pandas>=2.0,<4
+httpx>=0.26,<0.29
 # 桌面窗口（WebView2 原生壳）；源码运行 launcher.py 需要，打包时一并收集
-pywebview>=6.0
+pywebview>=6.0,<7
 # 打包（build_exe.bat）会显式收集以下传递依赖，源码运行时也需可用
-fake_useragent>=1.4
-beautifulsoup4>=4.13
+fake_useragent>=1.4,<3
+beautifulsoup4>=4.13,<5
 # 可选：想更像浏览器、降低 X 风控时安装 curl 指纹后端
 #   pip install "twscrape[curl]"
 #   set TWS_HTTP_BACKEND=curl
